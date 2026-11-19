@@ -390,11 +390,15 @@ type GitHubIssue struct {
 	issueFieldChanges []*GitHubIssueFieldChange // oldest first, as GitHub returns them
 
 	// metaChangedAt is the observation time at which a snapshot-style metadata
-	// change (org-level IssueFields or IssueType) was last detected. GitHub
-	// gives no authoritative change time for these and they don't bump Updated,
-	// so this approximate timestamp feeds LastModified. See the meta_changed_date
-	// proto field.
+	// change (org-level IssueFields, IssueType, or issue relations) was last
+	// detected. GitHub gives no authoritative change time for these and they
+	// don't bump Updated, so this approximate timestamp feeds LastModified. See
+	// the meta_changed_date proto field.
 	metaChangedAt time.Time
+
+	// relations is the issue's GitHub issue relations (parent, sub-issues,
+	// blocked-by, blocking), or nil if they have never been synced.
+	relations *issueRelations
 
 	IssueType string // native GitHub issue type name, e.g. "Bug", "Feature"; "" for PRs or unset
 
@@ -417,6 +421,153 @@ func (gi *GitHubIssue) IssueFieldValue(name string) string {
 		return ""
 	}
 	return gi.IssueFields[name]
+}
+
+// GitHubRelatedIssue identifies the issue at the other end of a GitHub issue
+// relation (parent, sub-issue, blocked-by, or blocking). Relations can cross
+// repositories, including into repos the corpus doesn't track, so unlike
+// GitHubIssueRef it names the repo by ID rather than by *GitHubRepo.
+type GitHubRelatedIssue struct {
+	Repo   GitHubRepoID
+	Number int32
+}
+
+// String returns the issue in "owner/repo#number" form.
+func (r GitHubRelatedIssue) String() string {
+	return fmt.Sprintf("%s#%d", r.Repo, r.Number)
+}
+
+// issueRelations is a snapshot of an issue's GitHub issue relations, exactly
+// as GitHub reports them for that issue.
+type issueRelations struct {
+	parent    *GitHubRelatedIssue  // nil if none
+	subIssues []GitHubRelatedIssue // in GitHub's (user-ranked) order
+	blockedBy []GitHubRelatedIssue
+	blocking  []GitHubRelatedIssue
+}
+
+// RelationsSynced reports whether the issue's GitHub issue relations (parent,
+// sub-issues, and dependencies) have been synced. If false, ParentIssue,
+// SubIssues, BlockedBy, and Blocking report nothing, but that doesn't mean the
+// issue has no relations on GitHub.
+func (gi *GitHubIssue) RelationsSynced() bool {
+	return gi != nil && gi.relations != nil
+}
+
+// ParentIssue returns the issue's parent issue, if it is a sub-issue.
+func (gi *GitHubIssue) ParentIssue() (_ GitHubRelatedIssue, ok bool) {
+	if gi == nil || gi.relations == nil || gi.relations.parent == nil {
+		return GitHubRelatedIssue{}, false
+	}
+	return *gi.relations.parent, true
+}
+
+// SubIssues returns the issue's sub-issues, in the order GitHub shows them.
+func (gi *GitHubIssue) SubIssues() iter.Seq[GitHubRelatedIssue] {
+	return gi.relationSeq(func(r *issueRelations) []GitHubRelatedIssue { return r.subIssues })
+}
+
+// BlockedBy returns the issues that GitHub records as blocking this issue,
+// meaning they need to be done before this one.
+func (gi *GitHubIssue) BlockedBy() iter.Seq[GitHubRelatedIssue] {
+	return gi.relationSeq(func(r *issueRelations) []GitHubRelatedIssue { return r.blockedBy })
+}
+
+// Blocking returns the issues that GitHub records as blocked by this issue.
+// It's the reverse of BlockedBy: if A is blocked by B, then B is blocking A.
+func (gi *GitHubIssue) Blocking() iter.Seq[GitHubRelatedIssue] {
+	return gi.relationSeq(func(r *issueRelations) []GitHubRelatedIssue { return r.blocking })
+}
+
+func (gi *GitHubIssue) relationSeq(list func(*issueRelations) []GitHubRelatedIssue) iter.Seq[GitHubRelatedIssue] {
+	return func(yield func(GitHubRelatedIssue) bool) {
+		if gi == nil || gi.relations == nil {
+			return
+		}
+		for _, r := range list(gi.relations) {
+			if !yield(r) {
+				return
+			}
+		}
+	}
+}
+
+// RelatedIssue returns the issue that r identifies, or nil if its repo isn't
+// tracked or the corpus doesn't know about the issue.
+func (g *GitHub) RelatedIssue(r GitHubRelatedIssue) *GitHubIssue {
+	if g == nil {
+		return nil
+	}
+	gr := g.repos[r.Repo]
+	if gr == nil {
+		return nil
+	}
+	return gr.Issue(r.Number)
+}
+
+func relatedIssueFromProto(p *maintpb.GithubIssueRef) GitHubRelatedIssue {
+	return GitHubRelatedIssue{
+		Repo:   GitHubRepoID{Owner: p.GetOwner(), Repo: p.GetRepo()},
+		Number: p.GetNumber(),
+	}
+}
+
+func (r GitHubRelatedIssue) proto() *maintpb.GithubIssueRef {
+	return &maintpb.GithubIssueRef{Owner: r.Repo.Owner, Repo: r.Repo.Repo, Number: r.Number}
+}
+
+func issueRelationsFromProto(p *maintpb.GithubIssueRelations) *issueRelations {
+	r := &issueRelations{}
+	if p.GetParent() != nil {
+		ref := relatedIssueFromProto(p.GetParent())
+		r.parent = &ref
+	}
+	refs := func(ps []*maintpb.GithubIssueRef) []GitHubRelatedIssue {
+		if len(ps) == 0 {
+			return nil
+		}
+		out := make([]GitHubRelatedIssue, len(ps))
+		for i, p := range ps {
+			out[i] = relatedIssueFromProto(p)
+		}
+		return out
+	}
+	r.subIssues = refs(p.GetSubIssue())
+	r.blockedBy = refs(p.GetBlockedBy())
+	r.blocking = refs(p.GetBlocking())
+	return r
+}
+
+func (r *issueRelations) proto() *maintpb.GithubIssueRelations {
+	p := &maintpb.GithubIssueRelations{}
+	if r.parent != nil {
+		p.Parent = r.parent.proto()
+	}
+	refs := func(rs []GitHubRelatedIssue) []*maintpb.GithubIssueRef {
+		var out []*maintpb.GithubIssueRef
+		for _, r := range rs {
+			out = append(out, r.proto())
+		}
+		return out
+	}
+	p.SubIssue = refs(r.subIssues)
+	p.BlockedBy = refs(r.blockedBy)
+	p.Blocking = refs(r.blocking)
+	return p
+}
+
+// equal reports whether r and o hold the same relations. A nil
+// *issueRelations (never synced) equals nothing, not even another nil.
+func (r *issueRelations) equal(o *issueRelations) bool {
+	if r == nil || o == nil {
+		return false
+	}
+	if (r.parent == nil) != (o.parent == nil) || r.parent != nil && *r.parent != *o.parent {
+		return false
+	}
+	return slices.Equal(r.subIssues, o.subIssues) &&
+		slices.Equal(r.blockedBy, o.blockedBy) &&
+		slices.Equal(r.blocking, o.blocking)
 }
 
 // GitHubPullRequest holds PR-specific metadata for a GitHub pull request.
@@ -813,15 +964,15 @@ func (gi *GitHubIssue) ForeachIssueFieldChange(fn func(*GitHubIssueFieldChange) 
 //   - commentsUpdatedTil: comment additions and edits;
 //   - eventMaxTime: timeline events, reviews, project-board events, and
 //     Projects V2 item field-value/Status changes;
-//   - metaChangedAt: org-level Issue-field and IssueType edits (observation
-//     time; see metaChangedAt).
+//   - metaChangedAt: org-level Issue-field, IssueType, and issue relation
+//     (sub-issue and dependency) edits (observation time; see metaChangedAt).
 //
 // Reactions are deliberately excluded (a lone emoji shouldn't count as activity).
 //
 // Known limitation: timeline-only events that GitHub's REST issues/events
-// endpoint omits — cross-referenced, connected/disconnected, marked_as_duplicate,
-// transferred, pinned, converted_to_draft, ready_for_review, and sub-issue
-// add/remove — are not synced and so do not advance LastModified.
+// endpoint omits (cross-referenced, connected/disconnected, marked_as_duplicate,
+// transferred, pinned, converted_to_draft, ready_for_review) are not synced
+// and so do not advance LastModified.
 //
 // The result is a lower bound: it is exact only once an issue's sub-resources
 // have been synced (see commentsSynced/eventsSynced/...). Updated is always the
@@ -2330,6 +2481,11 @@ func (c *Corpus) processGithubIssueMutation(m *maintpb.GithubIssueMutation) {
 				gi.IssueFields[fv.FieldName] = fv.Value
 			}
 		}
+	}
+
+	if m.Relations != nil {
+		// Relations is a full snapshot; replace wholesale.
+		gi.relations = issueRelationsFromProto(m.Relations)
 	}
 
 	if m.IssueFieldChangesSynced {
@@ -5256,8 +5412,22 @@ func (p *githubRepoPoller) syncProjectsForIssue(ctx context.Context, issueNum in
 		}
 	}
 
+	// Issue relations are a snapshot too. Pull requests have none, and a
+	// truncated or malformed response is skipped rather than persisted, since
+	// the snapshot replaces whatever the corpus holds.
+	if rels, ok := issueData.relations(); ok {
+		p.c.mu.RLock()
+		changed := !gi.relations.equal(rels)
+		p.c.mu.RUnlock()
+		if changed {
+			mut.Relations = rels.proto()
+		}
+	} else if issueData.SubIssues != nil {
+		p.c.logf("maintner: %s/%s#%d has truncated or malformed issue relations; skipping relations sync", owner, repo, issueNum)
+	}
+
 	if len(mut.ProjectItem) == 0 && len(mut.RemovedProjectItemId) == 0 && len(mut.ProjectEvent) == 0 &&
-		mut.IssueType == "" && !mut.IssueFieldsSynced && !mut.IssueFieldChangesSynced {
+		mut.IssueType == "" && !mut.IssueFieldsSynced && !mut.IssueFieldChangesSynced && mut.Relations == nil {
 		return nil // nothing changed
 	}
 
@@ -5271,11 +5441,12 @@ func (p *githubRepoPoller) syncProjectsForIssue(ctx context.Context, issueNum in
 		mut.ProjectEventStatus = &maintpb.GithubIssueSyncStatus{ServerDate: timestamppb.New(maxEventTime)}
 	}
 
-	// Org-level issue fields and issue type carry no GitHub change timestamp and
-	// don't bump the issue's updated_at. Stamp snapshot changes to these with the
-	// GraphQL response's server Date as an observation time, so LastModified can
-	// account for them. (Project item/event changes already carry real times.)
-	if (mut.IssueFieldsSynced || mut.IssueType != "") && !serverDate.IsZero() {
+	// Org-level issue fields, issue type, and issue relations carry no GitHub
+	// change timestamp and don't bump the issue's updated_at. Stamp snapshot
+	// changes to these with the GraphQL response's server Date as an observation
+	// time, so LastModified can account for them. (Project item/event changes
+	// already carry real times.)
+	if (mut.IssueFieldsSynced || mut.IssueType != "" || mut.Relations != nil) && !serverDate.IsZero() {
 		mut.MetaChangedDate = timestamppb.New(serverDate)
 	}
 
@@ -5458,6 +5629,79 @@ type projectIssueData struct {
 		} `json:"pageInfo"`
 		Nodes []gqlIssueFieldChange `json:"nodes"`
 	} `json:"issueFieldChanges"`
+
+	// Issue relations (issues only, not pull requests). The connections are
+	// pointers so a response that didn't select them (a pull request) can be
+	// told apart from an issue with no relations.
+	Parent    *gqlRelatedIssue     `json:"parent"`
+	SubIssues *gqlRelatedIssueConn `json:"subIssues"`
+	BlockedBy *gqlRelatedIssueConn `json:"blockedBy"`
+	Blocking  *gqlRelatedIssueConn `json:"blocking"`
+}
+
+// gqlRelatedIssue is the issue at the other end of an issue relation.
+type gqlRelatedIssue struct {
+	Number     int32 `json:"number"`
+	Repository struct {
+		NameWithOwner string `json:"nameWithOwner"`
+	} `json:"repository"`
+}
+
+// relatedIssue converts r to a GitHubRelatedIssue. It reports false if
+// GitHub's nameWithOwner isn't in the expected "owner/repo" form.
+func (r gqlRelatedIssue) relatedIssue() (GitHubRelatedIssue, bool) {
+	owner, repo, ok := strings.Cut(r.Repository.NameWithOwner, "/")
+	if !ok || owner == "" || repo == "" || r.Number == 0 {
+		return GitHubRelatedIssue{}, false
+	}
+	return GitHubRelatedIssue{Repo: GitHubRepoID{Owner: owner, Repo: repo}, Number: r.Number}, true
+}
+
+// gqlRelatedIssueConn is a connection of related issues (sub-issues,
+// blocked-by, or blocking).
+type gqlRelatedIssueConn struct {
+	PageInfo struct {
+		HasNextPage bool `json:"hasNextPage"`
+	} `json:"pageInfo"`
+	Nodes []gqlRelatedIssue `json:"nodes"`
+}
+
+// relations builds the issue's relations snapshot from d. It reports false if
+// d didn't include relations (d is a pull request), any connection was
+// truncated, or GitHub returned a malformed node. Persisting a snapshot in
+// those cases would wrongly delete relations from the corpus.
+func (d *projectIssueData) relations() (_ *issueRelations, ok bool) {
+	if d.SubIssues == nil || d.BlockedBy == nil || d.Blocking == nil {
+		return nil, false
+	}
+	r := &issueRelations{}
+	if d.Parent != nil {
+		p, ok := d.Parent.relatedIssue()
+		if !ok {
+			return nil, false
+		}
+		r.parent = &p
+	}
+	for _, c := range []struct {
+		conn *gqlRelatedIssueConn
+		dst  *[]GitHubRelatedIssue
+	}{
+		{d.SubIssues, &r.subIssues},
+		{d.BlockedBy, &r.blockedBy},
+		{d.Blocking, &r.blocking},
+	} {
+		if c.conn.PageInfo.HasNextPage {
+			return nil, false
+		}
+		for _, n := range c.conn.Nodes {
+			ri, ok := n.relatedIssue()
+			if !ok {
+				return nil, false
+			}
+			*c.dst = append(*c.dst, ri)
+		}
+	}
+	return r, true
 }
 
 // gqlIssueFieldValue is one org-level issue field value node. The field name is
@@ -5800,13 +6044,35 @@ const issueFieldChangesFragment = `
         }
 `
 
+// issueRelationsFragment fetches an issue's GitHub issue relations: its parent
+// (if it's a sub-issue), its sub-issues in ranked order, and the issues it's
+// blocked by and blocking. Relations apply to issues only, not pull requests.
+// first: 100 is GitHub's max page size and at or above GitHub's own limits
+// on sub-issues and dependencies per issue. hasNextPage lets the caller detect
+// overflow and skip persisting a truncated snapshot.
+const issueRelationsFragment = `
+        parent { number repository { nameWithOwner } }
+        subIssues(first: 100) {
+          pageInfo { hasNextPage }
+          nodes { number repository { nameWithOwner } }
+        }
+        blockedBy(first: 100) {
+          pageInfo { hasNextPage }
+          nodes { number repository { nameWithOwner } }
+        }
+        blocking(first: 100) {
+          pageInfo { hasNextPage }
+          nodes { number repository { nameWithOwner } }
+        }
+`
+
 var projectsForIssueQuery = `
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
       ... on Issue {
         issueType { name }
-` + issueFieldValuesFragment + issueFieldChangesFragment + projectItemsFragment + `
+` + issueFieldValuesFragment + issueFieldChangesFragment + issueRelationsFragment + projectItemsFragment + `
       }
       ... on PullRequest {
 ` + projectItemsFragment + `

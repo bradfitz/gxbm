@@ -266,8 +266,15 @@ type GithubIssueMutation struct {
 	// authoritative, and the list then replaces whatever was known before.
 	IssueFieldChange        []*GithubIssueFieldChange `protobuf:"bytes,52,rep,name=issue_field_change,json=issueFieldChange,proto3" json:"issue_field_change,omitempty"`
 	IssueFieldChangesSynced bool                      `protobuf:"varint,53,opt,name=issue_field_changes_synced,json=issueFieldChangesSynced,proto3" json:"issue_field_changes_synced,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// relations, if set, is the issue's full set of GitHub issue relations
+	// (parent, sub-issues, and blocked-by/blocking dependencies) as a snapshot
+	// that replaces whatever was known before. An empty message means the issue
+	// has no relations. Unset means this mutation doesn't touch relations.
+	// Relation changes don't bump the issue's updated field, so mutations that
+	// change them also set meta_changed_date.
+	Relations     *GithubIssueRelations `protobuf:"bytes,54,opt,name=relations,proto3" json:"relations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GithubIssueMutation) Reset() {
@@ -664,6 +671,147 @@ func (x *GithubIssueMutation) GetIssueFieldChangesSynced() bool {
 	return false
 }
 
+func (x *GithubIssueMutation) GetRelations() *GithubIssueRelations {
+	if x != nil {
+		return x.Relations
+	}
+	return nil
+}
+
+// GithubIssueRef identifies an issue that may live in another repo, since
+// GitHub issue relations can cross repositories.
+type GithubIssueRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Owner         string                 `protobuf:"bytes,1,opt,name=owner,proto3" json:"owner,omitempty"` // "golang"
+	Repo          string                 `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`   // "go"
+	Number        int32                  `protobuf:"varint,3,opt,name=number,proto3" json:"number,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GithubIssueRef) Reset() {
+	*x = GithubIssueRef{}
+	mi := &file_maintner_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GithubIssueRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GithubIssueRef) ProtoMessage() {}
+
+func (x *GithubIssueRef) ProtoReflect() protoreflect.Message {
+	mi := &file_maintner_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GithubIssueRef.ProtoReflect.Descriptor instead.
+func (*GithubIssueRef) Descriptor() ([]byte, []int) {
+	return file_maintner_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GithubIssueRef) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *GithubIssueRef) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+func (x *GithubIssueRef) GetNumber() int32 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+// GithubIssueRelations is a snapshot of one issue's GitHub issue relations,
+// exactly as GitHub reports them for that issue. Each edge is therefore
+// recorded on both of its issues (a parent's sub_issue entry and the child's
+// parent; a blocked issue's blocked_by entry and the blocker's blocking).
+type GithubIssueRelations struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Parent        *GithubIssueRef        `protobuf:"bytes,1,opt,name=parent,proto3" json:"parent,omitempty"`                        // unset if the issue has no parent
+	SubIssue      []*GithubIssueRef      `protobuf:"bytes,2,rep,name=sub_issue,json=subIssue,proto3" json:"sub_issue,omitempty"`    // in GitHub's (user-ranked) order
+	BlockedBy     []*GithubIssueRef      `protobuf:"bytes,3,rep,name=blocked_by,json=blockedBy,proto3" json:"blocked_by,omitempty"` // issues that must be done first
+	Blocking      []*GithubIssueRef      `protobuf:"bytes,4,rep,name=blocking,proto3" json:"blocking,omitempty"`                    // issues waiting on this one
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GithubIssueRelations) Reset() {
+	*x = GithubIssueRelations{}
+	mi := &file_maintner_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GithubIssueRelations) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GithubIssueRelations) ProtoMessage() {}
+
+func (x *GithubIssueRelations) ProtoReflect() protoreflect.Message {
+	mi := &file_maintner_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GithubIssueRelations.ProtoReflect.Descriptor instead.
+func (*GithubIssueRelations) Descriptor() ([]byte, []int) {
+	return file_maintner_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GithubIssueRelations) GetParent() *GithubIssueRef {
+	if x != nil {
+		return x.Parent
+	}
+	return nil
+}
+
+func (x *GithubIssueRelations) GetSubIssue() []*GithubIssueRef {
+	if x != nil {
+		return x.SubIssue
+	}
+	return nil
+}
+
+func (x *GithubIssueRelations) GetBlockedBy() []*GithubIssueRef {
+	if x != nil {
+		return x.BlockedBy
+	}
+	return nil
+}
+
+func (x *GithubIssueRelations) GetBlocking() []*GithubIssueRef {
+	if x != nil {
+		return x.Blocking
+	}
+	return nil
+}
+
 // BoolChange represents a change to a boolean value.
 // (Notably, the wrapper type permits representing a change to false.)
 type BoolChange struct {
@@ -675,7 +823,7 @@ type BoolChange struct {
 
 func (x *BoolChange) Reset() {
 	*x = BoolChange{}
-	mi := &file_maintner_proto_msgTypes[3]
+	mi := &file_maintner_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -687,7 +835,7 @@ func (x *BoolChange) String() string {
 func (*BoolChange) ProtoMessage() {}
 
 func (x *BoolChange) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[3]
+	mi := &file_maintner_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -700,7 +848,7 @@ func (x *BoolChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BoolChange.ProtoReflect.Descriptor instead.
 func (*BoolChange) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{3}
+	return file_maintner_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *BoolChange) GetVal() bool {
@@ -721,7 +869,7 @@ type StringChange struct {
 
 func (x *StringChange) Reset() {
 	*x = StringChange{}
-	mi := &file_maintner_proto_msgTypes[4]
+	mi := &file_maintner_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -733,7 +881,7 @@ func (x *StringChange) String() string {
 func (*StringChange) ProtoMessage() {}
 
 func (x *StringChange) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[4]
+	mi := &file_maintner_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -746,7 +894,7 @@ func (x *StringChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StringChange.ProtoReflect.Descriptor instead.
 func (*StringChange) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{4}
+	return file_maintner_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *StringChange) GetVal() string {
@@ -766,7 +914,7 @@ type GithubLabel struct {
 
 func (x *GithubLabel) Reset() {
 	*x = GithubLabel{}
-	mi := &file_maintner_proto_msgTypes[5]
+	mi := &file_maintner_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -778,7 +926,7 @@ func (x *GithubLabel) String() string {
 func (*GithubLabel) ProtoMessage() {}
 
 func (x *GithubLabel) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[5]
+	mi := &file_maintner_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -791,7 +939,7 @@ func (x *GithubLabel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubLabel.ProtoReflect.Descriptor instead.
 func (*GithubLabel) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{5}
+	return file_maintner_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GithubLabel) GetId() int64 {
@@ -821,7 +969,7 @@ type GithubMilestone struct {
 
 func (x *GithubMilestone) Reset() {
 	*x = GithubMilestone{}
-	mi := &file_maintner_proto_msgTypes[6]
+	mi := &file_maintner_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -833,7 +981,7 @@ func (x *GithubMilestone) String() string {
 func (*GithubMilestone) ProtoMessage() {}
 
 func (x *GithubMilestone) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[6]
+	mi := &file_maintner_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -846,7 +994,7 @@ func (x *GithubMilestone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubMilestone.ProtoReflect.Descriptor instead.
 func (*GithubMilestone) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{6}
+	return file_maintner_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GithubMilestone) GetId() int64 {
@@ -922,7 +1070,7 @@ type GithubIssueEvent struct {
 
 func (x *GithubIssueEvent) Reset() {
 	*x = GithubIssueEvent{}
-	mi := &file_maintner_proto_msgTypes[7]
+	mi := &file_maintner_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -934,7 +1082,7 @@ func (x *GithubIssueEvent) String() string {
 func (*GithubIssueEvent) ProtoMessage() {}
 
 func (x *GithubIssueEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[7]
+	mi := &file_maintner_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -947,7 +1095,7 @@ func (x *GithubIssueEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubIssueEvent.ProtoReflect.Descriptor instead.
 func (*GithubIssueEvent) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{7}
+	return file_maintner_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GithubIssueEvent) GetId() int64 {
@@ -1076,7 +1224,7 @@ type GithubDismissedReviewEvent struct {
 
 func (x *GithubDismissedReviewEvent) Reset() {
 	*x = GithubDismissedReviewEvent{}
-	mi := &file_maintner_proto_msgTypes[8]
+	mi := &file_maintner_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1088,7 +1236,7 @@ func (x *GithubDismissedReviewEvent) String() string {
 func (*GithubDismissedReviewEvent) ProtoMessage() {}
 
 func (x *GithubDismissedReviewEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[8]
+	mi := &file_maintner_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1101,7 +1249,7 @@ func (x *GithubDismissedReviewEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubDismissedReviewEvent.ProtoReflect.Descriptor instead.
 func (*GithubDismissedReviewEvent) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{8}
+	return file_maintner_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GithubDismissedReviewEvent) GetReviewId() int64 {
@@ -1136,7 +1284,7 @@ type GithubCommit struct {
 
 func (x *GithubCommit) Reset() {
 	*x = GithubCommit{}
-	mi := &file_maintner_proto_msgTypes[9]
+	mi := &file_maintner_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1148,7 +1296,7 @@ func (x *GithubCommit) String() string {
 func (*GithubCommit) ProtoMessage() {}
 
 func (x *GithubCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[9]
+	mi := &file_maintner_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1161,7 +1309,7 @@ func (x *GithubCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubCommit.ProtoReflect.Descriptor instead.
 func (*GithubCommit) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{9}
+	return file_maintner_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GithubCommit) GetOwner() string {
@@ -1207,7 +1355,7 @@ type GithubReview struct {
 
 func (x *GithubReview) Reset() {
 	*x = GithubReview{}
-	mi := &file_maintner_proto_msgTypes[10]
+	mi := &file_maintner_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1219,7 +1367,7 @@ func (x *GithubReview) String() string {
 func (*GithubReview) ProtoMessage() {}
 
 func (x *GithubReview) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[10]
+	mi := &file_maintner_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1232,7 +1380,7 @@ func (x *GithubReview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubReview.ProtoReflect.Descriptor instead.
 func (*GithubReview) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{10}
+	return file_maintner_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GithubReview) GetId() int64 {
@@ -1306,7 +1454,7 @@ type GithubIssueSyncStatus struct {
 
 func (x *GithubIssueSyncStatus) Reset() {
 	*x = GithubIssueSyncStatus{}
-	mi := &file_maintner_proto_msgTypes[11]
+	mi := &file_maintner_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1318,7 +1466,7 @@ func (x *GithubIssueSyncStatus) String() string {
 func (*GithubIssueSyncStatus) ProtoMessage() {}
 
 func (x *GithubIssueSyncStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[11]
+	mi := &file_maintner_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1331,7 +1479,7 @@ func (x *GithubIssueSyncStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubIssueSyncStatus.ProtoReflect.Descriptor instead.
 func (*GithubIssueSyncStatus) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{11}
+	return file_maintner_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GithubIssueSyncStatus) GetServerDate() *timestamppb.Timestamp {
@@ -1356,7 +1504,7 @@ type GithubIssueCommentMutation struct {
 
 func (x *GithubIssueCommentMutation) Reset() {
 	*x = GithubIssueCommentMutation{}
-	mi := &file_maintner_proto_msgTypes[12]
+	mi := &file_maintner_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1368,7 +1516,7 @@ func (x *GithubIssueCommentMutation) String() string {
 func (*GithubIssueCommentMutation) ProtoMessage() {}
 
 func (x *GithubIssueCommentMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[12]
+	mi := &file_maintner_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1381,7 +1529,7 @@ func (x *GithubIssueCommentMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubIssueCommentMutation.ProtoReflect.Descriptor instead.
 func (*GithubIssueCommentMutation) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{12}
+	return file_maintner_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GithubIssueCommentMutation) GetId() int64 {
@@ -1443,7 +1591,7 @@ type GithubUser struct {
 
 func (x *GithubUser) Reset() {
 	*x = GithubUser{}
-	mi := &file_maintner_proto_msgTypes[13]
+	mi := &file_maintner_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1455,7 +1603,7 @@ func (x *GithubUser) String() string {
 func (*GithubUser) ProtoMessage() {}
 
 func (x *GithubUser) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[13]
+	mi := &file_maintner_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1468,7 +1616,7 @@ func (x *GithubUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubUser.ProtoReflect.Descriptor instead.
 func (*GithubUser) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{13}
+	return file_maintner_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GithubUser) GetId() int64 {
@@ -1497,7 +1645,7 @@ type GithubReaction struct {
 
 func (x *GithubReaction) Reset() {
 	*x = GithubReaction{}
-	mi := &file_maintner_proto_msgTypes[14]
+	mi := &file_maintner_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1509,7 +1657,7 @@ func (x *GithubReaction) String() string {
 func (*GithubReaction) ProtoMessage() {}
 
 func (x *GithubReaction) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[14]
+	mi := &file_maintner_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1522,7 +1670,7 @@ func (x *GithubReaction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubReaction.ProtoReflect.Descriptor instead.
 func (*GithubReaction) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{14}
+	return file_maintner_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GithubReaction) GetId() int64 {
@@ -1563,7 +1711,7 @@ type GithubTeam struct {
 
 func (x *GithubTeam) Reset() {
 	*x = GithubTeam{}
-	mi := &file_maintner_proto_msgTypes[15]
+	mi := &file_maintner_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1575,7 +1723,7 @@ func (x *GithubTeam) String() string {
 func (*GithubTeam) ProtoMessage() {}
 
 func (x *GithubTeam) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[15]
+	mi := &file_maintner_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1588,7 +1736,7 @@ func (x *GithubTeam) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubTeam.ProtoReflect.Descriptor instead.
 func (*GithubTeam) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{15}
+	return file_maintner_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GithubTeam) GetId() int64 {
@@ -1618,7 +1766,7 @@ type GithubPullRequestBranch struct {
 
 func (x *GithubPullRequestBranch) Reset() {
 	*x = GithubPullRequestBranch{}
-	mi := &file_maintner_proto_msgTypes[16]
+	mi := &file_maintner_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1630,7 +1778,7 @@ func (x *GithubPullRequestBranch) String() string {
 func (*GithubPullRequestBranch) ProtoMessage() {}
 
 func (x *GithubPullRequestBranch) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[16]
+	mi := &file_maintner_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1643,7 +1791,7 @@ func (x *GithubPullRequestBranch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubPullRequestBranch.ProtoReflect.Descriptor instead.
 func (*GithubPullRequestBranch) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{16}
+	return file_maintner_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GithubPullRequestBranch) GetRef() string {
@@ -1690,7 +1838,7 @@ type GitMutation struct {
 
 func (x *GitMutation) Reset() {
 	*x = GitMutation{}
-	mi := &file_maintner_proto_msgTypes[17]
+	mi := &file_maintner_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1702,7 +1850,7 @@ func (x *GitMutation) String() string {
 func (*GitMutation) ProtoMessage() {}
 
 func (x *GitMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[17]
+	mi := &file_maintner_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1715,7 +1863,7 @@ func (x *GitMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitMutation.ProtoReflect.Descriptor instead.
 func (*GitMutation) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{17}
+	return file_maintner_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GitMutation) GetRepo() *GitRepo {
@@ -1760,7 +1908,7 @@ type GitRepo struct {
 
 func (x *GitRepo) Reset() {
 	*x = GitRepo{}
-	mi := &file_maintner_proto_msgTypes[18]
+	mi := &file_maintner_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1772,7 +1920,7 @@ func (x *GitRepo) String() string {
 func (*GitRepo) ProtoMessage() {}
 
 func (x *GitRepo) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[18]
+	mi := &file_maintner_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1785,7 +1933,7 @@ func (x *GitRepo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitRepo.ProtoReflect.Descriptor instead.
 func (*GitRepo) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{18}
+	return file_maintner_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GitRepo) GetGoRepo() string {
@@ -1816,7 +1964,7 @@ type GitCommit struct {
 
 func (x *GitCommit) Reset() {
 	*x = GitCommit{}
-	mi := &file_maintner_proto_msgTypes[19]
+	mi := &file_maintner_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1828,7 +1976,7 @@ func (x *GitCommit) String() string {
 func (*GitCommit) ProtoMessage() {}
 
 func (x *GitCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[19]
+	mi := &file_maintner_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1841,7 +1989,7 @@ func (x *GitCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitCommit.ProtoReflect.Descriptor instead.
 func (*GitCommit) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{19}
+	return file_maintner_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GitCommit) GetHash() string {
@@ -1875,7 +2023,7 @@ type GitDiffTree struct {
 
 func (x *GitDiffTree) Reset() {
 	*x = GitDiffTree{}
-	mi := &file_maintner_proto_msgTypes[20]
+	mi := &file_maintner_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1887,7 +2035,7 @@ func (x *GitDiffTree) String() string {
 func (*GitDiffTree) ProtoMessage() {}
 
 func (x *GitDiffTree) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[20]
+	mi := &file_maintner_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1900,7 +2048,7 @@ func (x *GitDiffTree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitDiffTree.ProtoReflect.Descriptor instead.
 func (*GitDiffTree) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{20}
+	return file_maintner_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GitDiffTree) GetFile() []*GitDiffTreeFile {
@@ -1923,7 +2071,7 @@ type GitDiffTreeFile struct {
 
 func (x *GitDiffTreeFile) Reset() {
 	*x = GitDiffTreeFile{}
-	mi := &file_maintner_proto_msgTypes[21]
+	mi := &file_maintner_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1935,7 +2083,7 @@ func (x *GitDiffTreeFile) String() string {
 func (*GitDiffTreeFile) ProtoMessage() {}
 
 func (x *GitDiffTreeFile) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[21]
+	mi := &file_maintner_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1948,7 +2096,7 @@ func (x *GitDiffTreeFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitDiffTreeFile.ProtoReflect.Descriptor instead.
 func (*GitDiffTreeFile) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{21}
+	return file_maintner_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GitDiffTreeFile) GetFile() string {
@@ -2005,7 +2153,7 @@ type GitTag struct {
 
 func (x *GitTag) Reset() {
 	*x = GitTag{}
-	mi := &file_maintner_proto_msgTypes[22]
+	mi := &file_maintner_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2017,7 +2165,7 @@ func (x *GitTag) String() string {
 func (*GitTag) ProtoMessage() {}
 
 func (x *GitTag) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[22]
+	mi := &file_maintner_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2030,7 +2178,7 @@ func (x *GitTag) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitTag.ProtoReflect.Descriptor instead.
 func (*GitTag) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{22}
+	return file_maintner_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GitTag) GetHash() string {
@@ -2071,7 +2219,7 @@ type GerritMutation struct {
 
 func (x *GerritMutation) Reset() {
 	*x = GerritMutation{}
-	mi := &file_maintner_proto_msgTypes[23]
+	mi := &file_maintner_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2083,7 +2231,7 @@ func (x *GerritMutation) String() string {
 func (*GerritMutation) ProtoMessage() {}
 
 func (x *GerritMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[23]
+	mi := &file_maintner_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2096,7 +2244,7 @@ func (x *GerritMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GerritMutation.ProtoReflect.Descriptor instead.
 func (*GerritMutation) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{23}
+	return file_maintner_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GerritMutation) GetProject() string {
@@ -2130,12 +2278,11 @@ func (x *GerritMutation) GetDeletedRefs() []string {
 type GitRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ref is the git ref name, such as:
-	//
-	//	HEAD
-	//	refs/heads/master
-	//	refs/changes/00/14700/1
-	//	refs/changes/00/14700/meta
-	//	refs/meta/config
+	//    HEAD
+	//    refs/heads/master
+	//    refs/changes/00/14700/1
+	//    refs/changes/00/14700/meta
+	//    refs/meta/config
 	Ref string `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
 	// hash is the lowercase hex object hash.
 	// Typically 40 hex bytes (SHA-1) but may be longer for SHA-256 repos.
@@ -2146,7 +2293,7 @@ type GitRef struct {
 
 func (x *GitRef) Reset() {
 	*x = GitRef{}
-	mi := &file_maintner_proto_msgTypes[24]
+	mi := &file_maintner_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2158,7 +2305,7 @@ func (x *GitRef) String() string {
 func (*GitRef) ProtoMessage() {}
 
 func (x *GitRef) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[24]
+	mi := &file_maintner_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2171,7 +2318,7 @@ func (x *GitRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitRef.ProtoReflect.Descriptor instead.
 func (*GitRef) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{24}
+	return file_maintner_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GitRef) GetRef() string {
@@ -2205,7 +2352,7 @@ type GithubProjectMutation struct {
 
 func (x *GithubProjectMutation) Reset() {
 	*x = GithubProjectMutation{}
-	mi := &file_maintner_proto_msgTypes[25]
+	mi := &file_maintner_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2217,7 +2364,7 @@ func (x *GithubProjectMutation) String() string {
 func (*GithubProjectMutation) ProtoMessage() {}
 
 func (x *GithubProjectMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[25]
+	mi := &file_maintner_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2230,7 +2377,7 @@ func (x *GithubProjectMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubProjectMutation.ProtoReflect.Descriptor instead.
 func (*GithubProjectMutation) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{25}
+	return file_maintner_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GithubProjectMutation) GetOwner() string {
@@ -2294,7 +2441,7 @@ type GithubProjectStatusOption struct {
 
 func (x *GithubProjectStatusOption) Reset() {
 	*x = GithubProjectStatusOption{}
-	mi := &file_maintner_proto_msgTypes[26]
+	mi := &file_maintner_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2306,7 +2453,7 @@ func (x *GithubProjectStatusOption) String() string {
 func (*GithubProjectStatusOption) ProtoMessage() {}
 
 func (x *GithubProjectStatusOption) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[26]
+	mi := &file_maintner_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2319,7 +2466,7 @@ func (x *GithubProjectStatusOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubProjectStatusOption.ProtoReflect.Descriptor instead.
 func (*GithubProjectStatusOption) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{26}
+	return file_maintner_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GithubProjectStatusOption) GetId() string {
@@ -2351,7 +2498,7 @@ type GithubProjectField struct {
 
 func (x *GithubProjectField) Reset() {
 	*x = GithubProjectField{}
-	mi := &file_maintner_proto_msgTypes[27]
+	mi := &file_maintner_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2363,7 +2510,7 @@ func (x *GithubProjectField) String() string {
 func (*GithubProjectField) ProtoMessage() {}
 
 func (x *GithubProjectField) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[27]
+	mi := &file_maintner_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2376,7 +2523,7 @@ func (x *GithubProjectField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubProjectField.ProtoReflect.Descriptor instead.
 func (*GithubProjectField) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{27}
+	return file_maintner_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GithubProjectField) GetName() string {
@@ -2420,7 +2567,7 @@ type GithubProjectIteration struct {
 
 func (x *GithubProjectIteration) Reset() {
 	*x = GithubProjectIteration{}
-	mi := &file_maintner_proto_msgTypes[28]
+	mi := &file_maintner_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2432,7 +2579,7 @@ func (x *GithubProjectIteration) String() string {
 func (*GithubProjectIteration) ProtoMessage() {}
 
 func (x *GithubProjectIteration) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[28]
+	mi := &file_maintner_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2445,7 +2592,7 @@ func (x *GithubProjectIteration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubProjectIteration.ProtoReflect.Descriptor instead.
 func (*GithubProjectIteration) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{28}
+	return file_maintner_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GithubProjectIteration) GetId() string {
@@ -2490,7 +2637,7 @@ type GithubIssueProjectItem struct {
 
 func (x *GithubIssueProjectItem) Reset() {
 	*x = GithubIssueProjectItem{}
-	mi := &file_maintner_proto_msgTypes[29]
+	mi := &file_maintner_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2502,7 +2649,7 @@ func (x *GithubIssueProjectItem) String() string {
 func (*GithubIssueProjectItem) ProtoMessage() {}
 
 func (x *GithubIssueProjectItem) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[29]
+	mi := &file_maintner_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2515,7 +2662,7 @@ func (x *GithubIssueProjectItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubIssueProjectItem.ProtoReflect.Descriptor instead.
 func (*GithubIssueProjectItem) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{29}
+	return file_maintner_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GithubIssueProjectItem) GetProjectNodeId() string {
@@ -2571,7 +2718,7 @@ type GithubProjectItemFieldValue struct {
 
 func (x *GithubProjectItemFieldValue) Reset() {
 	*x = GithubProjectItemFieldValue{}
-	mi := &file_maintner_proto_msgTypes[30]
+	mi := &file_maintner_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2583,7 +2730,7 @@ func (x *GithubProjectItemFieldValue) String() string {
 func (*GithubProjectItemFieldValue) ProtoMessage() {}
 
 func (x *GithubProjectItemFieldValue) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[30]
+	mi := &file_maintner_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2596,7 +2743,7 @@ func (x *GithubProjectItemFieldValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubProjectItemFieldValue.ProtoReflect.Descriptor instead.
 func (*GithubProjectItemFieldValue) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{30}
+	return file_maintner_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GithubProjectItemFieldValue) GetFieldName() string {
@@ -2705,7 +2852,7 @@ type GithubIssueFieldValue struct {
 
 func (x *GithubIssueFieldValue) Reset() {
 	*x = GithubIssueFieldValue{}
-	mi := &file_maintner_proto_msgTypes[31]
+	mi := &file_maintner_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2717,7 +2864,7 @@ func (x *GithubIssueFieldValue) String() string {
 func (*GithubIssueFieldValue) ProtoMessage() {}
 
 func (x *GithubIssueFieldValue) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[31]
+	mi := &file_maintner_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2730,7 +2877,7 @@ func (x *GithubIssueFieldValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubIssueFieldValue.ProtoReflect.Descriptor instead.
 func (*GithubIssueFieldValue) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{31}
+	return file_maintner_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GithubIssueFieldValue) GetFieldName() string {
@@ -2776,7 +2923,7 @@ type GithubIssueFieldChange struct {
 
 func (x *GithubIssueFieldChange) Reset() {
 	*x = GithubIssueFieldChange{}
-	mi := &file_maintner_proto_msgTypes[32]
+	mi := &file_maintner_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2788,7 +2935,7 @@ func (x *GithubIssueFieldChange) String() string {
 func (*GithubIssueFieldChange) ProtoMessage() {}
 
 func (x *GithubIssueFieldChange) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[32]
+	mi := &file_maintner_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2801,7 +2948,7 @@ func (x *GithubIssueFieldChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubIssueFieldChange.ProtoReflect.Descriptor instead.
 func (*GithubIssueFieldChange) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{32}
+	return file_maintner_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GithubIssueFieldChange) GetId() string {
@@ -2872,7 +3019,7 @@ type GithubProjectEvent struct {
 
 func (x *GithubProjectEvent) Reset() {
 	*x = GithubProjectEvent{}
-	mi := &file_maintner_proto_msgTypes[33]
+	mi := &file_maintner_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2884,7 +3031,7 @@ func (x *GithubProjectEvent) String() string {
 func (*GithubProjectEvent) ProtoMessage() {}
 
 func (x *GithubProjectEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[33]
+	mi := &file_maintner_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2897,7 +3044,7 @@ func (x *GithubProjectEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubProjectEvent.ProtoReflect.Descriptor instead.
 func (*GithubProjectEvent) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{33}
+	return file_maintner_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GithubProjectEvent) GetId() string {
@@ -2969,7 +3116,7 @@ type GithubActionsMutation struct {
 
 func (x *GithubActionsMutation) Reset() {
 	*x = GithubActionsMutation{}
-	mi := &file_maintner_proto_msgTypes[34]
+	mi := &file_maintner_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2981,7 +3128,7 @@ func (x *GithubActionsMutation) String() string {
 func (*GithubActionsMutation) ProtoMessage() {}
 
 func (x *GithubActionsMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[34]
+	mi := &file_maintner_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2994,7 +3141,7 @@ func (x *GithubActionsMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubActionsMutation.ProtoReflect.Descriptor instead.
 func (*GithubActionsMutation) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{34}
+	return file_maintner_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GithubActionsMutation) GetOwner() string {
@@ -3049,7 +3196,7 @@ type GithubWorkflowRun struct {
 
 func (x *GithubWorkflowRun) Reset() {
 	*x = GithubWorkflowRun{}
-	mi := &file_maintner_proto_msgTypes[35]
+	mi := &file_maintner_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3061,7 +3208,7 @@ func (x *GithubWorkflowRun) String() string {
 func (*GithubWorkflowRun) ProtoMessage() {}
 
 func (x *GithubWorkflowRun) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[35]
+	mi := &file_maintner_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3074,7 +3221,7 @@ func (x *GithubWorkflowRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubWorkflowRun.ProtoReflect.Descriptor instead.
 func (*GithubWorkflowRun) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{35}
+	return file_maintner_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GithubWorkflowRun) GetId() int64 {
@@ -3207,7 +3354,7 @@ type GithubWorkflowJob struct {
 
 func (x *GithubWorkflowJob) Reset() {
 	*x = GithubWorkflowJob{}
-	mi := &file_maintner_proto_msgTypes[36]
+	mi := &file_maintner_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3219,7 +3366,7 @@ func (x *GithubWorkflowJob) String() string {
 func (*GithubWorkflowJob) ProtoMessage() {}
 
 func (x *GithubWorkflowJob) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[36]
+	mi := &file_maintner_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3232,7 +3379,7 @@ func (x *GithubWorkflowJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubWorkflowJob.ProtoReflect.Descriptor instead.
 func (*GithubWorkflowJob) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{36}
+	return file_maintner_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *GithubWorkflowJob) GetId() int64 {
@@ -3319,7 +3466,7 @@ type GithubWorkflowStep struct {
 
 func (x *GithubWorkflowStep) Reset() {
 	*x = GithubWorkflowStep{}
-	mi := &file_maintner_proto_msgTypes[37]
+	mi := &file_maintner_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3331,7 +3478,7 @@ func (x *GithubWorkflowStep) String() string {
 func (*GithubWorkflowStep) ProtoMessage() {}
 
 func (x *GithubWorkflowStep) ProtoReflect() protoreflect.Message {
-	mi := &file_maintner_proto_msgTypes[37]
+	mi := &file_maintner_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3344,7 +3491,7 @@ func (x *GithubWorkflowStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GithubWorkflowStep.ProtoReflect.Descriptor instead.
 func (*GithubWorkflowStep) Descriptor() ([]byte, []int) {
-	return file_maintner_proto_rawDescGZIP(), []int{37}
+	return file_maintner_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GithubWorkflowStep) GetName() string {
@@ -3407,7 +3554,7 @@ const file_maintner_proto_rawDesc = "" +
 	"\x06labels\x18\x03 \x03(\v2\x14.maintpb.GithubLabelR\x06labels\x128\n" +
 	"\n" +
 	"milestones\x18\x04 \x03(\v2\x18.maintpb.GithubMilestoneR\n" +
-	"milestones\"\xa8\x14\n" +
+	"milestones\"\xe5\x14\n" +
 	"\x13GithubIssueMutation\x12\x14\n" +
 	"\x05owner\x18\x01 \x01(\tR\x05owner\x12\x12\n" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x16\n" +
@@ -3464,7 +3611,18 @@ const file_maintner_proto_rawDesc = "" +
 	"\x13issue_fields_synced\x182 \x01(\bR\x11issueFieldsSynced\x12F\n" +
 	"\x11meta_changed_date\x183 \x01(\v2\x1a.google.protobuf.TimestampR\x0fmetaChangedDate\x12M\n" +
 	"\x12issue_field_change\x184 \x03(\v2\x1f.maintpb.GithubIssueFieldChangeR\x10issueFieldChange\x12;\n" +
-	"\x1aissue_field_changes_synced\x185 \x01(\bR\x17issueFieldChangesSynced\"\x1e\n" +
+	"\x1aissue_field_changes_synced\x185 \x01(\bR\x17issueFieldChangesSynced\x12;\n" +
+	"\trelations\x186 \x01(\v2\x1d.maintpb.GithubIssueRelationsR\trelations\"R\n" +
+	"\x0eGithubIssueRef\x12\x14\n" +
+	"\x05owner\x18\x01 \x01(\tR\x05owner\x12\x12\n" +
+	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x16\n" +
+	"\x06number\x18\x03 \x01(\x05R\x06number\"\xea\x01\n" +
+	"\x14GithubIssueRelations\x12/\n" +
+	"\x06parent\x18\x01 \x01(\v2\x17.maintpb.GithubIssueRefR\x06parent\x124\n" +
+	"\tsub_issue\x18\x02 \x03(\v2\x17.maintpb.GithubIssueRefR\bsubIssue\x126\n" +
+	"\n" +
+	"blocked_by\x18\x03 \x03(\v2\x17.maintpb.GithubIssueRefR\tblockedBy\x123\n" +
+	"\bblocking\x18\x04 \x03(\v2\x17.maintpb.GithubIssueRefR\bblocking\"\x1e\n" +
 	"\n" +
 	"BoolChange\x12\x10\n" +
 	"\x03val\x18\x01 \x01(\bR\x03val\" \n" +
@@ -3716,135 +3874,142 @@ func file_maintner_proto_rawDescGZIP() []byte {
 	return file_maintner_proto_rawDescData
 }
 
-var file_maintner_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_maintner_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_maintner_proto_goTypes = []any{
 	(*Mutation)(nil),                    // 0: maintpb.Mutation
 	(*GithubMutation)(nil),              // 1: maintpb.GithubMutation
 	(*GithubIssueMutation)(nil),         // 2: maintpb.GithubIssueMutation
-	(*BoolChange)(nil),                  // 3: maintpb.BoolChange
-	(*StringChange)(nil),                // 4: maintpb.StringChange
-	(*GithubLabel)(nil),                 // 5: maintpb.GithubLabel
-	(*GithubMilestone)(nil),             // 6: maintpb.GithubMilestone
-	(*GithubIssueEvent)(nil),            // 7: maintpb.GithubIssueEvent
-	(*GithubDismissedReviewEvent)(nil),  // 8: maintpb.GithubDismissedReviewEvent
-	(*GithubCommit)(nil),                // 9: maintpb.GithubCommit
-	(*GithubReview)(nil),                // 10: maintpb.GithubReview
-	(*GithubIssueSyncStatus)(nil),       // 11: maintpb.GithubIssueSyncStatus
-	(*GithubIssueCommentMutation)(nil),  // 12: maintpb.GithubIssueCommentMutation
-	(*GithubUser)(nil),                  // 13: maintpb.GithubUser
-	(*GithubReaction)(nil),              // 14: maintpb.GithubReaction
-	(*GithubTeam)(nil),                  // 15: maintpb.GithubTeam
-	(*GithubPullRequestBranch)(nil),     // 16: maintpb.GithubPullRequestBranch
-	(*GitMutation)(nil),                 // 17: maintpb.GitMutation
-	(*GitRepo)(nil),                     // 18: maintpb.GitRepo
-	(*GitCommit)(nil),                   // 19: maintpb.GitCommit
-	(*GitDiffTree)(nil),                 // 20: maintpb.GitDiffTree
-	(*GitDiffTreeFile)(nil),             // 21: maintpb.GitDiffTreeFile
-	(*GitTag)(nil),                      // 22: maintpb.GitTag
-	(*GerritMutation)(nil),              // 23: maintpb.GerritMutation
-	(*GitRef)(nil),                      // 24: maintpb.GitRef
-	(*GithubProjectMutation)(nil),       // 25: maintpb.GithubProjectMutation
-	(*GithubProjectStatusOption)(nil),   // 26: maintpb.GithubProjectStatusOption
-	(*GithubProjectField)(nil),          // 27: maintpb.GithubProjectField
-	(*GithubProjectIteration)(nil),      // 28: maintpb.GithubProjectIteration
-	(*GithubIssueProjectItem)(nil),      // 29: maintpb.GithubIssueProjectItem
-	(*GithubProjectItemFieldValue)(nil), // 30: maintpb.GithubProjectItemFieldValue
-	(*GithubIssueFieldValue)(nil),       // 31: maintpb.GithubIssueFieldValue
-	(*GithubIssueFieldChange)(nil),      // 32: maintpb.GithubIssueFieldChange
-	(*GithubProjectEvent)(nil),          // 33: maintpb.GithubProjectEvent
-	(*GithubActionsMutation)(nil),       // 34: maintpb.GithubActionsMutation
-	(*GithubWorkflowRun)(nil),           // 35: maintpb.GithubWorkflowRun
-	(*GithubWorkflowJob)(nil),           // 36: maintpb.GithubWorkflowJob
-	(*GithubWorkflowStep)(nil),          // 37: maintpb.GithubWorkflowStep
-	(*timestamppb.Timestamp)(nil),       // 38: google.protobuf.Timestamp
+	(*GithubIssueRef)(nil),              // 3: maintpb.GithubIssueRef
+	(*GithubIssueRelations)(nil),        // 4: maintpb.GithubIssueRelations
+	(*BoolChange)(nil),                  // 5: maintpb.BoolChange
+	(*StringChange)(nil),                // 6: maintpb.StringChange
+	(*GithubLabel)(nil),                 // 7: maintpb.GithubLabel
+	(*GithubMilestone)(nil),             // 8: maintpb.GithubMilestone
+	(*GithubIssueEvent)(nil),            // 9: maintpb.GithubIssueEvent
+	(*GithubDismissedReviewEvent)(nil),  // 10: maintpb.GithubDismissedReviewEvent
+	(*GithubCommit)(nil),                // 11: maintpb.GithubCommit
+	(*GithubReview)(nil),                // 12: maintpb.GithubReview
+	(*GithubIssueSyncStatus)(nil),       // 13: maintpb.GithubIssueSyncStatus
+	(*GithubIssueCommentMutation)(nil),  // 14: maintpb.GithubIssueCommentMutation
+	(*GithubUser)(nil),                  // 15: maintpb.GithubUser
+	(*GithubReaction)(nil),              // 16: maintpb.GithubReaction
+	(*GithubTeam)(nil),                  // 17: maintpb.GithubTeam
+	(*GithubPullRequestBranch)(nil),     // 18: maintpb.GithubPullRequestBranch
+	(*GitMutation)(nil),                 // 19: maintpb.GitMutation
+	(*GitRepo)(nil),                     // 20: maintpb.GitRepo
+	(*GitCommit)(nil),                   // 21: maintpb.GitCommit
+	(*GitDiffTree)(nil),                 // 22: maintpb.GitDiffTree
+	(*GitDiffTreeFile)(nil),             // 23: maintpb.GitDiffTreeFile
+	(*GitTag)(nil),                      // 24: maintpb.GitTag
+	(*GerritMutation)(nil),              // 25: maintpb.GerritMutation
+	(*GitRef)(nil),                      // 26: maintpb.GitRef
+	(*GithubProjectMutation)(nil),       // 27: maintpb.GithubProjectMutation
+	(*GithubProjectStatusOption)(nil),   // 28: maintpb.GithubProjectStatusOption
+	(*GithubProjectField)(nil),          // 29: maintpb.GithubProjectField
+	(*GithubProjectIteration)(nil),      // 30: maintpb.GithubProjectIteration
+	(*GithubIssueProjectItem)(nil),      // 31: maintpb.GithubIssueProjectItem
+	(*GithubProjectItemFieldValue)(nil), // 32: maintpb.GithubProjectItemFieldValue
+	(*GithubIssueFieldValue)(nil),       // 33: maintpb.GithubIssueFieldValue
+	(*GithubIssueFieldChange)(nil),      // 34: maintpb.GithubIssueFieldChange
+	(*GithubProjectEvent)(nil),          // 35: maintpb.GithubProjectEvent
+	(*GithubActionsMutation)(nil),       // 36: maintpb.GithubActionsMutation
+	(*GithubWorkflowRun)(nil),           // 37: maintpb.GithubWorkflowRun
+	(*GithubWorkflowJob)(nil),           // 38: maintpb.GithubWorkflowJob
+	(*GithubWorkflowStep)(nil),          // 39: maintpb.GithubWorkflowStep
+	(*timestamppb.Timestamp)(nil),       // 40: google.protobuf.Timestamp
 }
 var file_maintner_proto_depIdxs = []int32{
 	2,  // 0: maintpb.Mutation.github_issue:type_name -> maintpb.GithubIssueMutation
 	1,  // 1: maintpb.Mutation.github:type_name -> maintpb.GithubMutation
-	34, // 2: maintpb.Mutation.github_actions:type_name -> maintpb.GithubActionsMutation
-	25, // 3: maintpb.Mutation.github_project:type_name -> maintpb.GithubProjectMutation
-	17, // 4: maintpb.Mutation.git:type_name -> maintpb.GitMutation
-	23, // 5: maintpb.Mutation.gerrit:type_name -> maintpb.GerritMutation
-	5,  // 6: maintpb.GithubMutation.labels:type_name -> maintpb.GithubLabel
-	6,  // 7: maintpb.GithubMutation.milestones:type_name -> maintpb.GithubMilestone
-	13, // 8: maintpb.GithubIssueMutation.user:type_name -> maintpb.GithubUser
-	13, // 9: maintpb.GithubIssueMutation.assignees:type_name -> maintpb.GithubUser
-	38, // 10: maintpb.GithubIssueMutation.created:type_name -> google.protobuf.Timestamp
-	38, // 11: maintpb.GithubIssueMutation.updated:type_name -> google.protobuf.Timestamp
-	4,  // 12: maintpb.GithubIssueMutation.body_change:type_name -> maintpb.StringChange
-	3,  // 13: maintpb.GithubIssueMutation.closed:type_name -> maintpb.BoolChange
-	3,  // 14: maintpb.GithubIssueMutation.locked:type_name -> maintpb.BoolChange
-	38, // 15: maintpb.GithubIssueMutation.closed_at:type_name -> google.protobuf.Timestamp
-	13, // 16: maintpb.GithubIssueMutation.closed_by:type_name -> maintpb.GithubUser
-	5,  // 17: maintpb.GithubIssueMutation.add_label:type_name -> maintpb.GithubLabel
-	12, // 18: maintpb.GithubIssueMutation.comment:type_name -> maintpb.GithubIssueCommentMutation
-	11, // 19: maintpb.GithubIssueMutation.comment_status:type_name -> maintpb.GithubIssueSyncStatus
-	7,  // 20: maintpb.GithubIssueMutation.event:type_name -> maintpb.GithubIssueEvent
-	11, // 21: maintpb.GithubIssueMutation.event_status:type_name -> maintpb.GithubIssueSyncStatus
-	10, // 22: maintpb.GithubIssueMutation.review:type_name -> maintpb.GithubReview
-	11, // 23: maintpb.GithubIssueMutation.review_status:type_name -> maintpb.GithubIssueSyncStatus
-	14, // 24: maintpb.GithubIssueMutation.reaction:type_name -> maintpb.GithubReaction
-	11, // 25: maintpb.GithubIssueMutation.reaction_status:type_name -> maintpb.GithubIssueSyncStatus
-	3,  // 26: maintpb.GithubIssueMutation.draft:type_name -> maintpb.BoolChange
-	3,  // 27: maintpb.GithubIssueMutation.merged:type_name -> maintpb.BoolChange
-	38, // 28: maintpb.GithubIssueMutation.merged_at:type_name -> google.protobuf.Timestamp
-	13, // 29: maintpb.GithubIssueMutation.merged_by:type_name -> maintpb.GithubUser
-	16, // 30: maintpb.GithubIssueMutation.head:type_name -> maintpb.GithubPullRequestBranch
-	16, // 31: maintpb.GithubIssueMutation.base:type_name -> maintpb.GithubPullRequestBranch
-	11, // 32: maintpb.GithubIssueMutation.pr_detail_status:type_name -> maintpb.GithubIssueSyncStatus
-	29, // 33: maintpb.GithubIssueMutation.project_item:type_name -> maintpb.GithubIssueProjectItem
-	11, // 34: maintpb.GithubIssueMutation.project_status:type_name -> maintpb.GithubIssueSyncStatus
-	33, // 35: maintpb.GithubIssueMutation.project_event:type_name -> maintpb.GithubProjectEvent
-	11, // 36: maintpb.GithubIssueMutation.project_event_status:type_name -> maintpb.GithubIssueSyncStatus
-	31, // 37: maintpb.GithubIssueMutation.issue_field:type_name -> maintpb.GithubIssueFieldValue
-	38, // 38: maintpb.GithubIssueMutation.meta_changed_date:type_name -> google.protobuf.Timestamp
-	32, // 39: maintpb.GithubIssueMutation.issue_field_change:type_name -> maintpb.GithubIssueFieldChange
-	3,  // 40: maintpb.GithubMilestone.closed:type_name -> maintpb.BoolChange
-	38, // 41: maintpb.GithubIssueEvent.created:type_name -> google.protobuf.Timestamp
-	5,  // 42: maintpb.GithubIssueEvent.label:type_name -> maintpb.GithubLabel
-	6,  // 43: maintpb.GithubIssueEvent.milestone:type_name -> maintpb.GithubMilestone
-	9,  // 44: maintpb.GithubIssueEvent.commit:type_name -> maintpb.GithubCommit
-	15, // 45: maintpb.GithubIssueEvent.team_reviewer:type_name -> maintpb.GithubTeam
-	8,  // 46: maintpb.GithubIssueEvent.dismissed_review:type_name -> maintpb.GithubDismissedReviewEvent
-	38, // 47: maintpb.GithubReview.created:type_name -> google.protobuf.Timestamp
-	38, // 48: maintpb.GithubIssueSyncStatus.server_date:type_name -> google.protobuf.Timestamp
-	13, // 49: maintpb.GithubIssueCommentMutation.user:type_name -> maintpb.GithubUser
-	38, // 50: maintpb.GithubIssueCommentMutation.created:type_name -> google.protobuf.Timestamp
-	38, // 51: maintpb.GithubIssueCommentMutation.updated:type_name -> google.protobuf.Timestamp
-	14, // 52: maintpb.GithubIssueCommentMutation.reaction:type_name -> maintpb.GithubReaction
-	38, // 53: maintpb.GithubReaction.created:type_name -> google.protobuf.Timestamp
-	18, // 54: maintpb.GitMutation.repo:type_name -> maintpb.GitRepo
-	19, // 55: maintpb.GitMutation.commit:type_name -> maintpb.GitCommit
-	24, // 56: maintpb.GitMutation.ref_update:type_name -> maintpb.GitRef
-	22, // 57: maintpb.GitMutation.tag:type_name -> maintpb.GitTag
-	20, // 58: maintpb.GitCommit.diff_tree:type_name -> maintpb.GitDiffTree
-	21, // 59: maintpb.GitDiffTree.file:type_name -> maintpb.GitDiffTreeFile
-	19, // 60: maintpb.GerritMutation.commits:type_name -> maintpb.GitCommit
-	24, // 61: maintpb.GerritMutation.refs:type_name -> maintpb.GitRef
-	26, // 62: maintpb.GithubProjectMutation.status_options:type_name -> maintpb.GithubProjectStatusOption
-	3,  // 63: maintpb.GithubProjectMutation.closed:type_name -> maintpb.BoolChange
-	27, // 64: maintpb.GithubProjectMutation.fields:type_name -> maintpb.GithubProjectField
-	26, // 65: maintpb.GithubProjectField.options:type_name -> maintpb.GithubProjectStatusOption
-	28, // 66: maintpb.GithubProjectField.iterations:type_name -> maintpb.GithubProjectIteration
-	38, // 67: maintpb.GithubIssueProjectItem.updated_at:type_name -> google.protobuf.Timestamp
-	30, // 68: maintpb.GithubIssueProjectItem.field_values:type_name -> maintpb.GithubProjectItemFieldValue
-	38, // 69: maintpb.GithubIssueFieldChange.created:type_name -> google.protobuf.Timestamp
-	38, // 70: maintpb.GithubProjectEvent.created:type_name -> google.protobuf.Timestamp
-	35, // 71: maintpb.GithubActionsMutation.run:type_name -> maintpb.GithubWorkflowRun
-	36, // 72: maintpb.GithubActionsMutation.job:type_name -> maintpb.GithubWorkflowJob
-	38, // 73: maintpb.GithubWorkflowRun.created:type_name -> google.protobuf.Timestamp
-	38, // 74: maintpb.GithubWorkflowRun.updated:type_name -> google.protobuf.Timestamp
-	38, // 75: maintpb.GithubWorkflowRun.run_started:type_name -> google.protobuf.Timestamp
-	38, // 76: maintpb.GithubWorkflowJob.started:type_name -> google.protobuf.Timestamp
-	38, // 77: maintpb.GithubWorkflowJob.completed:type_name -> google.protobuf.Timestamp
-	37, // 78: maintpb.GithubWorkflowJob.step:type_name -> maintpb.GithubWorkflowStep
-	38, // 79: maintpb.GithubWorkflowStep.started:type_name -> google.protobuf.Timestamp
-	38, // 80: maintpb.GithubWorkflowStep.completed:type_name -> google.protobuf.Timestamp
-	81, // [81:81] is the sub-list for method output_type
-	81, // [81:81] is the sub-list for method input_type
-	81, // [81:81] is the sub-list for extension type_name
-	81, // [81:81] is the sub-list for extension extendee
-	0,  // [0:81] is the sub-list for field type_name
+	36, // 2: maintpb.Mutation.github_actions:type_name -> maintpb.GithubActionsMutation
+	27, // 3: maintpb.Mutation.github_project:type_name -> maintpb.GithubProjectMutation
+	19, // 4: maintpb.Mutation.git:type_name -> maintpb.GitMutation
+	25, // 5: maintpb.Mutation.gerrit:type_name -> maintpb.GerritMutation
+	7,  // 6: maintpb.GithubMutation.labels:type_name -> maintpb.GithubLabel
+	8,  // 7: maintpb.GithubMutation.milestones:type_name -> maintpb.GithubMilestone
+	15, // 8: maintpb.GithubIssueMutation.user:type_name -> maintpb.GithubUser
+	15, // 9: maintpb.GithubIssueMutation.assignees:type_name -> maintpb.GithubUser
+	40, // 10: maintpb.GithubIssueMutation.created:type_name -> google.protobuf.Timestamp
+	40, // 11: maintpb.GithubIssueMutation.updated:type_name -> google.protobuf.Timestamp
+	6,  // 12: maintpb.GithubIssueMutation.body_change:type_name -> maintpb.StringChange
+	5,  // 13: maintpb.GithubIssueMutation.closed:type_name -> maintpb.BoolChange
+	5,  // 14: maintpb.GithubIssueMutation.locked:type_name -> maintpb.BoolChange
+	40, // 15: maintpb.GithubIssueMutation.closed_at:type_name -> google.protobuf.Timestamp
+	15, // 16: maintpb.GithubIssueMutation.closed_by:type_name -> maintpb.GithubUser
+	7,  // 17: maintpb.GithubIssueMutation.add_label:type_name -> maintpb.GithubLabel
+	14, // 18: maintpb.GithubIssueMutation.comment:type_name -> maintpb.GithubIssueCommentMutation
+	13, // 19: maintpb.GithubIssueMutation.comment_status:type_name -> maintpb.GithubIssueSyncStatus
+	9,  // 20: maintpb.GithubIssueMutation.event:type_name -> maintpb.GithubIssueEvent
+	13, // 21: maintpb.GithubIssueMutation.event_status:type_name -> maintpb.GithubIssueSyncStatus
+	12, // 22: maintpb.GithubIssueMutation.review:type_name -> maintpb.GithubReview
+	13, // 23: maintpb.GithubIssueMutation.review_status:type_name -> maintpb.GithubIssueSyncStatus
+	16, // 24: maintpb.GithubIssueMutation.reaction:type_name -> maintpb.GithubReaction
+	13, // 25: maintpb.GithubIssueMutation.reaction_status:type_name -> maintpb.GithubIssueSyncStatus
+	5,  // 26: maintpb.GithubIssueMutation.draft:type_name -> maintpb.BoolChange
+	5,  // 27: maintpb.GithubIssueMutation.merged:type_name -> maintpb.BoolChange
+	40, // 28: maintpb.GithubIssueMutation.merged_at:type_name -> google.protobuf.Timestamp
+	15, // 29: maintpb.GithubIssueMutation.merged_by:type_name -> maintpb.GithubUser
+	18, // 30: maintpb.GithubIssueMutation.head:type_name -> maintpb.GithubPullRequestBranch
+	18, // 31: maintpb.GithubIssueMutation.base:type_name -> maintpb.GithubPullRequestBranch
+	13, // 32: maintpb.GithubIssueMutation.pr_detail_status:type_name -> maintpb.GithubIssueSyncStatus
+	31, // 33: maintpb.GithubIssueMutation.project_item:type_name -> maintpb.GithubIssueProjectItem
+	13, // 34: maintpb.GithubIssueMutation.project_status:type_name -> maintpb.GithubIssueSyncStatus
+	35, // 35: maintpb.GithubIssueMutation.project_event:type_name -> maintpb.GithubProjectEvent
+	13, // 36: maintpb.GithubIssueMutation.project_event_status:type_name -> maintpb.GithubIssueSyncStatus
+	33, // 37: maintpb.GithubIssueMutation.issue_field:type_name -> maintpb.GithubIssueFieldValue
+	40, // 38: maintpb.GithubIssueMutation.meta_changed_date:type_name -> google.protobuf.Timestamp
+	34, // 39: maintpb.GithubIssueMutation.issue_field_change:type_name -> maintpb.GithubIssueFieldChange
+	4,  // 40: maintpb.GithubIssueMutation.relations:type_name -> maintpb.GithubIssueRelations
+	3,  // 41: maintpb.GithubIssueRelations.parent:type_name -> maintpb.GithubIssueRef
+	3,  // 42: maintpb.GithubIssueRelations.sub_issue:type_name -> maintpb.GithubIssueRef
+	3,  // 43: maintpb.GithubIssueRelations.blocked_by:type_name -> maintpb.GithubIssueRef
+	3,  // 44: maintpb.GithubIssueRelations.blocking:type_name -> maintpb.GithubIssueRef
+	5,  // 45: maintpb.GithubMilestone.closed:type_name -> maintpb.BoolChange
+	40, // 46: maintpb.GithubIssueEvent.created:type_name -> google.protobuf.Timestamp
+	7,  // 47: maintpb.GithubIssueEvent.label:type_name -> maintpb.GithubLabel
+	8,  // 48: maintpb.GithubIssueEvent.milestone:type_name -> maintpb.GithubMilestone
+	11, // 49: maintpb.GithubIssueEvent.commit:type_name -> maintpb.GithubCommit
+	17, // 50: maintpb.GithubIssueEvent.team_reviewer:type_name -> maintpb.GithubTeam
+	10, // 51: maintpb.GithubIssueEvent.dismissed_review:type_name -> maintpb.GithubDismissedReviewEvent
+	40, // 52: maintpb.GithubReview.created:type_name -> google.protobuf.Timestamp
+	40, // 53: maintpb.GithubIssueSyncStatus.server_date:type_name -> google.protobuf.Timestamp
+	15, // 54: maintpb.GithubIssueCommentMutation.user:type_name -> maintpb.GithubUser
+	40, // 55: maintpb.GithubIssueCommentMutation.created:type_name -> google.protobuf.Timestamp
+	40, // 56: maintpb.GithubIssueCommentMutation.updated:type_name -> google.protobuf.Timestamp
+	16, // 57: maintpb.GithubIssueCommentMutation.reaction:type_name -> maintpb.GithubReaction
+	40, // 58: maintpb.GithubReaction.created:type_name -> google.protobuf.Timestamp
+	20, // 59: maintpb.GitMutation.repo:type_name -> maintpb.GitRepo
+	21, // 60: maintpb.GitMutation.commit:type_name -> maintpb.GitCommit
+	26, // 61: maintpb.GitMutation.ref_update:type_name -> maintpb.GitRef
+	24, // 62: maintpb.GitMutation.tag:type_name -> maintpb.GitTag
+	22, // 63: maintpb.GitCommit.diff_tree:type_name -> maintpb.GitDiffTree
+	23, // 64: maintpb.GitDiffTree.file:type_name -> maintpb.GitDiffTreeFile
+	21, // 65: maintpb.GerritMutation.commits:type_name -> maintpb.GitCommit
+	26, // 66: maintpb.GerritMutation.refs:type_name -> maintpb.GitRef
+	28, // 67: maintpb.GithubProjectMutation.status_options:type_name -> maintpb.GithubProjectStatusOption
+	5,  // 68: maintpb.GithubProjectMutation.closed:type_name -> maintpb.BoolChange
+	29, // 69: maintpb.GithubProjectMutation.fields:type_name -> maintpb.GithubProjectField
+	28, // 70: maintpb.GithubProjectField.options:type_name -> maintpb.GithubProjectStatusOption
+	30, // 71: maintpb.GithubProjectField.iterations:type_name -> maintpb.GithubProjectIteration
+	40, // 72: maintpb.GithubIssueProjectItem.updated_at:type_name -> google.protobuf.Timestamp
+	32, // 73: maintpb.GithubIssueProjectItem.field_values:type_name -> maintpb.GithubProjectItemFieldValue
+	40, // 74: maintpb.GithubIssueFieldChange.created:type_name -> google.protobuf.Timestamp
+	40, // 75: maintpb.GithubProjectEvent.created:type_name -> google.protobuf.Timestamp
+	37, // 76: maintpb.GithubActionsMutation.run:type_name -> maintpb.GithubWorkflowRun
+	38, // 77: maintpb.GithubActionsMutation.job:type_name -> maintpb.GithubWorkflowJob
+	40, // 78: maintpb.GithubWorkflowRun.created:type_name -> google.protobuf.Timestamp
+	40, // 79: maintpb.GithubWorkflowRun.updated:type_name -> google.protobuf.Timestamp
+	40, // 80: maintpb.GithubWorkflowRun.run_started:type_name -> google.protobuf.Timestamp
+	40, // 81: maintpb.GithubWorkflowJob.started:type_name -> google.protobuf.Timestamp
+	40, // 82: maintpb.GithubWorkflowJob.completed:type_name -> google.protobuf.Timestamp
+	39, // 83: maintpb.GithubWorkflowJob.step:type_name -> maintpb.GithubWorkflowStep
+	40, // 84: maintpb.GithubWorkflowStep.started:type_name -> google.protobuf.Timestamp
+	40, // 85: maintpb.GithubWorkflowStep.completed:type_name -> google.protobuf.Timestamp
+	86, // [86:86] is the sub-list for method output_type
+	86, // [86:86] is the sub-list for method input_type
+	86, // [86:86] is the sub-list for extension type_name
+	86, // [86:86] is the sub-list for extension extendee
+	0,  // [0:86] is the sub-list for field type_name
 }
 
 func init() { file_maintner_proto_init() }
@@ -3852,7 +4017,7 @@ func file_maintner_proto_init() {
 	if File_maintner_proto != nil {
 		return
 	}
-	file_maintner_proto_msgTypes[30].OneofWrappers = []any{
+	file_maintner_proto_msgTypes[32].OneofWrappers = []any{
 		(*GithubProjectItemFieldValue_SingleSelectOptionId)(nil),
 		(*GithubProjectItemFieldValue_IterationId)(nil),
 		(*GithubProjectItemFieldValue_TextValue)(nil),
@@ -3865,7 +4030,7 @@ func file_maintner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_maintner_proto_rawDesc), len(file_maintner_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   38,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

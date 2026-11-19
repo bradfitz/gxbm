@@ -135,7 +135,34 @@ message GithubIssueMutation {
   repeated GithubIssueFieldChange issue_field_change = 52;
   bool issue_field_changes_synced = 53;
 
-  // Next tag: 54
+  // relations, if set, is the issue's full set of GitHub issue relations
+  // (parent, sub-issues, and blocked-by/blocking dependencies) as a snapshot
+  // that replaces whatever was known before. An empty message means the issue
+  // has no relations. Unset means this mutation doesn't touch relations.
+  // Relation changes don't bump the issue's updated field, so mutations that
+  // change them also set meta_changed_date.
+  GithubIssueRelations relations = 54;
+
+  // Next tag: 55
+}
+
+// GithubIssueRef identifies an issue that may live in another repo, since
+// GitHub issue relations can cross repositories.
+message GithubIssueRef {
+  string owner = 1;  // "golang"
+  string repo = 2;   // "go"
+  int32 number = 3;
+}
+
+// GithubIssueRelations is a snapshot of one issue's GitHub issue relations,
+// exactly as GitHub reports them for that issue. Each edge is therefore
+// recorded on both of its issues (a parent's sub_issue entry and the child's
+// parent; a blocked issue's blocked_by entry and the blocker's blocking).
+message GithubIssueRelations {
+  GithubIssueRef parent = 1;              // unset if the issue has no parent
+  repeated GithubIssueRef sub_issue = 2;  // in GitHub's (user-ranked) order
+  repeated GithubIssueRef blocked_by = 3; // issues that must be done first
+  repeated GithubIssueRef blocking = 4;   // issues waiting on this one
 }
 
 // BoolChange represents a change to a boolean value.

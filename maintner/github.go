@@ -2682,10 +2682,9 @@ func (c *githubCache) Set(urlKey string, res []byte) {
 	}
 }
 
-// sync checks for new changes on a single GitHub repository and
-// updates the Corpus with any changes. If loop is true, it runs
-// forever.
-func (gr *GitHubRepo) sync(ctx context.Context, tokenSource oauth2.TokenSource, filter *GitHubSyncFilter, loop bool) error {
+// newPoller returns a poller for gr that authenticates with tokenSource and
+// shares the corpus's GitHub rate limiter, if any.
+func (gr *GitHubRepo) newPoller(tokenSource oauth2.TokenSource, filter *GitHubSyncFilter) *githubRepoPoller {
 	base := gr.github.c.githubBaseTransport
 	if base == nil {
 		base = http.DefaultTransport
@@ -2703,8 +2702,7 @@ func (gr *GitHubRepo) sync(ctx context.Context, tokenSource oauth2.TokenSource, 
 		Cache:               &githubCache{Cache: httpcache.NewMemoryCache()},
 		MarkCachedResponses: true, // adds "X-From-Cache: 1" response header.
 	}
-
-	p := &githubRepoPoller{
+	return &githubRepoPoller{
 		c:             gr.github.c,
 		tokenSource:   tokenSource,
 		gr:            gr,
@@ -2713,6 +2711,13 @@ func (gr *GitHubRepo) sync(ctx context.Context, tokenSource oauth2.TokenSource, 
 		githubCaching: github.NewClient(&http.Client{Transport: cachingTransport}),
 		client:        &http.Client{Transport: directTransport},
 	}
+}
+
+// sync checks for new changes on a single GitHub repository and
+// updates the Corpus with any changes. If loop is true, it runs
+// forever.
+func (gr *GitHubRepo) sync(ctx context.Context, tokenSource oauth2.TokenSource, filter *GitHubSyncFilter, loop bool) error {
+	p := gr.newPoller(tokenSource, filter)
 	if p.c.reactionScanInterval > 0 && loop && p.filter().Reactions {
 		go p.reactionScanLoop(ctx)
 	}
@@ -3913,7 +3918,7 @@ func (p *githubRepoPoller) syncComments(ctx context.Context) error {
 		remain := len(nums)
 		for _, num := range nums {
 			p.logf("comment sync: %d issues remaining; syncing issue %v", remain, num)
-			if err := p.syncCommentsOnIssue(ctx, num); err != nil {
+			if err := p.syncCommentsOnIssue(ctx, num, false); err != nil {
 				p.logf("comment sync on issue %d: %v", num, err)
 				return err
 			}
@@ -3922,7 +3927,9 @@ func (p *githubRepoPoller) syncComments(ctx context.Context) error {
 	}
 }
 
-func (p *githubRepoPoller) syncCommentsOnIssue(ctx context.Context, issueNum int32) error {
+// syncCommentsOnIssue fetches comments on the issue that were updated since
+// the last sync. If full, it refetches all of them instead.
+func (p *githubRepoPoller) syncCommentsOnIssue(ctx context.Context, issueNum int32, full bool) error {
 	p.c.mu.RLock()
 	issue := p.gr.issues[issueNum]
 	if issue == nil {
@@ -3931,6 +3938,9 @@ func (p *githubRepoPoller) syncCommentsOnIssue(ctx context.Context, issueNum int
 	}
 	since := issue.commentsUpdatedTil
 	p.c.mu.RUnlock()
+	if full {
+		since = time.Time{}
+	}
 
 	owner, repo := p.gr.id.Owner, p.gr.id.Repo
 	morePages := true // at least try the first. might be empty.
@@ -4486,7 +4496,7 @@ func (p *githubRepoPoller) syncEvents(ctx context.Context) error {
 		remain := len(nums)
 		for _, num := range nums {
 			p.logf("event sync: %d issues remaining; syncing issue %v", remain, num)
-			if err := p.syncEventsOnIssue(ctx, num); err != nil {
+			if err := p.syncEventsOnIssue(ctx, num, false); err != nil {
 				if isIssueGoneError(err) {
 					p.logf("issue %d events are gone, marking as NotExist", num)
 					p.c.addMutation(&maintpb.Mutation{
@@ -4505,7 +4515,11 @@ func (p *githubRepoPoller) syncEvents(ctx context.Context) error {
 	}
 }
 
-func (p *githubRepoPoller) syncEventsOnIssue(ctx context.Context, issueNum int32) error {
+// syncEventsOnIssue fetches the issue's events. Normally it skips as many
+// leading pages as the corpus already has events for, assuming they're the
+// same ones. If full, it fetches every page instead, which picks up events
+// that assumption missed.
+func (p *githubRepoPoller) syncEventsOnIssue(ctx context.Context, issueNum int32, full bool) error {
 	const perPage = 100
 	p.c.mu.RLock()
 	gi := p.gr.issues[issueNum]
@@ -4516,6 +4530,9 @@ func (p *githubRepoPoller) syncEventsOnIssue(ctx context.Context, issueNum int32
 	p.c.mu.RUnlock()
 
 	skipPages := have / perPage
+	if full {
+		skipPages = 0
+	}
 
 	mut := &maintpb.Mutation{
 		GithubIssue: &maintpb.GithubIssueMutation{
@@ -4738,7 +4755,7 @@ func (p *githubRepoPoller) syncReviews(ctx context.Context) error {
 		remain := len(nums)
 		for _, num := range nums {
 			p.logf("reviews sync: %d issues remaining; syncing issue %v", remain, num)
-			if err := p.syncReviewsOnPullRequest(ctx, num); err != nil {
+			if err := p.syncReviewsOnPullRequest(ctx, num, false); err != nil {
 				if isIssueGoneError(err) {
 					p.logf("issue %d reviews are gone, marking as NotExist", num)
 					p.c.addMutation(&maintpb.Mutation{
@@ -4757,7 +4774,9 @@ func (p *githubRepoPoller) syncReviews(ctx context.Context) error {
 	}
 }
 
-func (p *githubRepoPoller) syncReviewsOnPullRequest(ctx context.Context, issueNum int32) error {
+// syncReviewsOnPullRequest fetches the PR's reviews, skipping leading pages
+// the same way syncEventsOnIssue does unless full is set.
+func (p *githubRepoPoller) syncReviewsOnPullRequest(ctx context.Context, issueNum int32, full bool) error {
 	const perPage = 100
 	p.c.mu.RLock()
 	gi := p.gr.issues[issueNum]
@@ -4775,6 +4794,9 @@ func (p *githubRepoPoller) syncReviewsOnPullRequest(ctx context.Context, issueNu
 	p.c.mu.RUnlock()
 
 	skipPages := have / perPage
+	if full {
+		skipPages = 0
+	}
 
 	mut := &maintpb.Mutation{
 		GithubIssue: &maintpb.GithubIssueMutation{

@@ -685,7 +685,7 @@ func TestSyncEvents(t *testing.T) {
 			err:        nil,
 			testdata:   "TestParseMultipleGithubEvents.json",
 		}
-		err := p.syncEventsOnIssue(ctx, int32(issue.ID))
+		err := p.syncEventsOnIssue(ctx, int32(issue.ID), false)
 		if err != nil {
 			t2.Error(err)
 		}
@@ -709,7 +709,7 @@ func TestSyncEvents(t *testing.T) {
 			err:        nil,
 			testdata:   "TestMissingMilestoneEvents.json",
 		}
-		err := p.syncEventsOnIssue(ctx, int32(issue.ID))
+		err := p.syncEventsOnIssue(ctx, int32(issue.ID), false)
 		if err != nil {
 			t2.Error(err)
 		}
@@ -763,7 +763,7 @@ func TestSyncMultipleConsecutiveEvents(t *testing.T) {
 				err:        nil,
 				testdata:   testdata,
 			}
-			err := p.syncEventsOnIssue(ctx, int32(issue.ID))
+			err := p.syncEventsOnIssue(ctx, int32(issue.ID), false)
 			if err != nil {
 				t2.Fatal(err)
 			}

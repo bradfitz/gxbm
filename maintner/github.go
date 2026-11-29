@@ -5007,7 +5007,7 @@ func (p *githubRepoPoller) syncReviewsOnPullRequest(ctx context.Context, issueNu
 			ctx, cancel := context.WithTimeout(ctx, time.Minute)
 			defer cancel()
 			req = req.WithContext(ctx)
-			res, err := http.DefaultClient.Do(req)
+			res, err := p.client.Do(req)
 			if err != nil {
 				log.Printf("Fetching %s: %v", u, err)
 				return nil, nil, err

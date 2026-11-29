@@ -1,0 +1,48 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      # buf (and protoc-gen-go) are run via "go run" at the versions pinned
+      # in go.mod (see deps.go), so there's nothing extra to install.
+      - name: go generate
+        run: go generate ./...
+
+      - name: check generated code is up to date
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "go generate changed files; run it and commit the result:"
+            git status --porcelain
+            git diff
+            exit 1
+          fi
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -race ./...

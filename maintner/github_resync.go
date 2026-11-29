@@ -13,8 +13,8 @@ import (
 // ResyncGitHubIssue refreshes.
 type GitHubResyncParts struct {
 	// REST refetches, via GitHub's REST API, the issue itself and all of its
-	// comments, events, and reactions, plus the PR details and reviews if
-	// it's a pull request.
+	// comments, events, and reactions, plus the PR details, reviews, and
+	// review (line) comments if it's a pull request.
 	REST bool
 
 	// GraphQL refetches, via GitHub's GraphQL API, the issue's project
@@ -26,14 +26,15 @@ type GitHubResyncParts struct {
 // GitHubIssueSummary counts what the corpus knows about one issue or pull
 // request. ResyncGitHubIssue reports it before and after a resync.
 type GitHubIssueSummary struct {
-	Exists        bool // the corpus has the issue and it isn't NotExist
-	IsPullRequest bool `json:",omitempty"`
-	Closed        bool `json:",omitempty"`
-	Comments      int
-	Events        int
-	Reviews       int `json:",omitempty"`
-	Reactions     int // on the issue body
-	ProjectItems  int
+	Exists         bool // the corpus has the issue and it isn't NotExist
+	IsPullRequest  bool `json:",omitempty"`
+	Closed         bool `json:",omitempty"`
+	Comments       int
+	Events         int
+	Reviews        int `json:",omitempty"`
+	ReviewComments int `json:",omitempty"` // PR review (line) comments
+	Reactions      int // on the issue body
+	ProjectItems   int
 
 	RelationsSynced bool
 	HasParent       bool `json:",omitempty"`
@@ -154,6 +155,9 @@ func (p *githubRepoPoller) resyncIssueREST(ctx context.Context, number int32) er
 		if err := p.syncReviewsOnPullRequest(ctx, number, true); err != nil {
 			return fmt.Errorf("reviews: %w", err)
 		}
+		if err := p.syncReviewCommentsOnPullRequest(ctx, number); err != nil {
+			return fmt.Errorf("review comments: %w", err)
+		}
 	}
 	return nil
 }
@@ -172,6 +176,7 @@ func (c *Corpus) githubIssueSummary(gr *GitHubRepo, number int32) GitHubIssueSum
 		Comments:        len(gi.comments),
 		Events:          len(gi.events),
 		Reviews:         len(gi.reviews),
+		ReviewComments:  len(gi.reviewComments),
 		Reactions:       len(gi.reactions),
 		ProjectItems:    len(gi.projectItems),
 		RelationsSynced: gi.RelationsSynced(),

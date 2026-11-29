@@ -1708,6 +1708,103 @@ func TestProcessMutation_Actions_JobBeforeRun(t *testing.T) {
 	}
 }
 
+// TestSyncReviewCommentsOnPullRequest verifies that review comment sync
+// picks up position changes that GitHub doesn't reflect in a comment's
+// updated_at, such as a comment going outdated after a push.
+func TestSyncReviewCommentsOnPullRequest(t *testing.T) {
+	// line is the current JSON value of comment 300's "line" field.
+	line := "10"
+	var queries []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/golang/go/pulls/11/comments" {
+			http.NotFound(w, r)
+			return
+		}
+		queries = append(queries, r.URL.RawQuery)
+		w.Header().Set("Date", time.Now().UTC().Format(http.TimeFormat))
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `[{
+			"id": 300,
+			"user": {"id": 2, "login": "reviewer"},
+			"body": "first",
+			"created_at": "2016-01-01T00:00:00Z",
+			"updated_at": "2016-01-01T00:00:00Z",
+			"pull_request_review_id": 900,
+			"path": "foo/bar.go",
+			"commit_id": "2222222222222222222222222222222222222222",
+			"original_commit_id": "1111111111111111111111111111111111111111",
+			"line": %s,
+			"original_line": 10,
+			"side": "RIGHT",
+			"subject_type": "line"
+		}]`, line)
+	}))
+	defer server.Close()
+
+	mc := new(mutationCollector)
+	c := &Corpus{mutationLogger: mc}
+	c.processMutationLocked(&maintpb.Mutation{
+		GithubIssue: &maintpb.GithubIssueMutation{
+			Owner:       "golang",
+			Repo:        "go",
+			Number:      11,
+			PullRequest: true,
+			User:        &maintpb.GithubUser{Id: 1, Login: "author"},
+			Created:     timestamppb.New(t1),
+			Updated:     timestamppb.New(t1),
+		},
+	})
+	gr := c.github.repos[GitHubRepoID{"golang", "go"}]
+	gi := gr.issues[11]
+
+	gh := github.NewClient(server.Client())
+	gh.BaseURL, _ = gh.BaseURL.Parse(server.URL + "/")
+	p := &githubRepoPoller{c: c, gr: gr, githubDirect: gh}
+
+	// sync runs one sync and returns the number of review comment
+	// snapshots it logged.
+	sync := func() int {
+		t.Helper()
+		before := len(mc.mutations)
+		if err := p.syncReviewCommentsOnPullRequest(context.Background(), 11); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, m := range mc.mutations[before:] {
+			n += len(m.GithubIssue.ReviewComment)
+		}
+		return n
+	}
+
+	if n := sync(); n != 1 {
+		t.Fatalf("first sync logged %d snapshots; want 1", n)
+	}
+	if got := gi.reviewComments[300].Line; got != 10 {
+		t.Fatalf("Line = %d; want 10", got)
+	}
+	if !gi.reviewCommentsSynced() {
+		t.Error("reviewCommentsSynced = false after sync")
+	}
+	if n := sync(); n != 0 {
+		t.Errorf("unchanged resync logged %d snapshots; want 0", n)
+	}
+
+	// The comment goes outdated without its updated_at changing.
+	line = "null"
+	if n := sync(); n != 1 {
+		t.Fatalf("resync after outdating logged %d snapshots; want 1", n)
+	}
+	if got := gi.reviewComments[300].Line; got != 0 {
+		t.Errorf("Line = %d after outdating; want 0", got)
+	}
+
+	for _, q := range queries {
+		if strings.Contains(q, "since=") {
+			t.Errorf("query %q uses since; want full listing", q)
+		}
+	}
+}
+
 func TestDefaultGitHubSyncFilter(t *testing.T) {
 	f := DefaultGitHubSyncFilter()
 	if !f.Issues || !f.Comments || !f.Events || !f.Reviews || !f.ReviewComments || !f.PRDetails || !f.Reactions {

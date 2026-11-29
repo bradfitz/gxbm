@@ -32,6 +32,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/time/rate"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -2567,9 +2568,8 @@ func (c *Corpus) processGithubIssueMutation(m *maintpb.GithubIssueMutation) {
 		// replace any previously-known copy wholesale.
 		rc := gr.newGithubReviewComment(rcmut)
 		gi.reviewComments[rc.ID] = rc
-		// Track the high-water mark of review comment activity, both to
-		// feed LastModified and to serve as the incremental "since" cursor
-		// for review comment syncing (see syncReviewCommentsOnPullRequest).
+		// Track the high-water mark of review comment activity to feed
+		// LastModified.
 		if rc.Created.After(gi.reviewCommentsUpdatedTil) {
 			gi.reviewCommentsUpdatedTil = rc.Created
 		}
@@ -5095,9 +5095,16 @@ func (p *githubRepoPoller) syncReviewComments(ctx context.Context) error {
 }
 
 // syncReviewCommentsOnPullRequest syncs the review (line) comments of a
-// single pull request. Like syncCommentsOnIssue it walks the comments in
-// updated-time order using the corpus's high-water mark as an incremental
-// cursor, so both new comments and edits to old ones are picked up.
+// single pull request.
+//
+// Unlike syncCommentsOnIssue, it fetches all of the PR's review comments
+// rather than using an updated-time "since" cursor, and emits a snapshot
+// for each comment that differs from the corpus's copy. That's because
+// GitHub doesn't bump a review comment's updated_at when pushes to the PR
+// move its position (Line, CommitID, etc.) or make it outdated, so a
+// "since" query would never return those changes. Pushes do bump the PR's
+// own updated_at, which is what marks the PR stale and gets us here.
+//
 // Deleted review comments are not detected (same limitation as issue
 // comments).
 func (p *githubRepoPoller) syncReviewCommentsOnPullRequest(ctx context.Context, issueNum int32) error {
@@ -5111,17 +5118,16 @@ func (p *githubRepoPoller) syncReviewCommentsOnPullRequest(ctx context.Context, 
 		p.c.mu.RUnlock()
 		return nil
 	}
-	since := issue.reviewCommentsUpdatedTil
 	p.c.mu.RUnlock()
 
 	owner, repo := p.gr.id.Owner, p.gr.id.Repo
+	page := 1
 	morePages := true // at least try the first. might be empty.
 	for morePages {
 		opt := &github.PullRequestListCommentsOptions{
 			Direction:   "asc",
-			Sort:        "updated",
-			Since:       since,
-			ListOptions: github.ListOptions{PerPage: 100},
+			Sort:        "created",
+			ListOptions: github.ListOptions{PerPage: 100, Page: page},
 		}
 		pcs, res, err := p.githubDirect.PullRequests.ListComments(ctx, owner, repo, int(issueNum), opt)
 		if canRetry(ctx, err) {
@@ -5146,7 +5152,7 @@ func (p *githubRepoPoller) syncReviewCommentsOnPullRequest(ctx context.Context, 
 			return fmt.Errorf("invalid server Date response: %v", err)
 		}
 		serverDate = serverDate.UTC()
-		p.logf("Number of review comments on PR %d since %v: %v", issueNum, since, len(pcs))
+		p.logf("Number of review comments on PR %d page %d: %v", issueNum, page, len(pcs))
 
 		mut := &maintpb.Mutation{
 			GithubIssue: &maintpb.GithubIssueMutation{
@@ -5163,18 +5169,9 @@ func (p *githubRepoPoller) syncReviewCommentsOnPullRequest(ctx context.Context, 
 				p.logf("bogus review comment: %v", pc)
 				continue
 			}
-			since = pc.UpdatedAt.Time // for next round
-
-			id := *pc.ID
-			cur := issue.reviewComments[id]
-			if cur != nil && cur.Updated.Equal(pc.UpdatedAt.Time.UTC()) && cur.Body == *pc.Body {
-				// Already have this version of the comment; skip.
-				continue
-			}
-
 			// Each mutation is a full snapshot of the comment's state.
 			rcmut := &maintpb.GithubReviewComment{
-				Id: id,
+				Id: *pc.ID,
 				User: &maintpb.GithubUser{
 					Id:    pc.User.GetID(),
 					Login: pc.User.GetLogin(),
@@ -5197,6 +5194,10 @@ func (p *githubRepoPoller) syncReviewCommentsOnPullRequest(ctx context.Context, 
 				SubjectType:       pc.GetSubjectType(),
 				ActorAssociation:  pc.GetAuthorAssociation(),
 			}
+			if cur := issue.reviewComments[rcmut.Id]; cur != nil && proto.Equal(cur.Proto(), rcmut) {
+				// Already have this version of the comment; skip.
+				continue
+			}
 			mut.GithubIssue.ReviewComment = append(mut.GithubIssue.ReviewComment, rcmut)
 		}
 		p.c.mu.RUnlock()
@@ -5207,8 +5208,11 @@ func (p *githubRepoPoller) syncReviewCommentsOnPullRequest(ctx context.Context, 
 			}
 			morePages = false
 		}
+		page = res.NextPage
 
-		p.c.addMutation(mut)
+		if len(mut.GithubIssue.ReviewComment) > 0 || mut.GithubIssue.ReviewCommentStatus != nil {
+			p.c.addMutation(mut)
+		}
 	}
 	return nil
 }

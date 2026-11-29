@@ -462,11 +462,12 @@ message GerritMutation {
 
 message GitRef {
   // ref is the git ref name, such as:
-  //    HEAD
-  //    refs/heads/master
-  //    refs/changes/00/14700/1
-  //    refs/changes/00/14700/meta
-  //    refs/meta/config
+  //
+  //	HEAD
+  //	refs/heads/master
+  //	refs/changes/00/14700/1
+  //	refs/changes/00/14700/meta
+  //	refs/meta/config
   string ref = 1;
 
   // hash is the lowercase hex object hash.

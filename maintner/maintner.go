@@ -71,10 +71,10 @@ type Corpus struct {
 	watchedGitRepoConfigs []watchedGitRepoState
 	gitPeople             map[string]*GitPerson
 	gitCommit             map[GitHash]*GitCommit
-	gitRepos              map[string]bool               // repo names seen in git mutations
-	gitRepoState          map[string]*repoGitState      // repo name -> per-repo state (refs, todo queue, tags)
-	gitOfHg               map[string]GitHash            // hg hex hash -> git hash
-	zoneCache             map[string]*time.Location     // "+0530" => location
+	gitRepos              map[string]bool           // repo names seen in git mutations
+	gitRepoState          map[string]*repoGitState  // repo name -> per-repo state (refs, todo queue, tags)
+	gitOfHg               map[string]GitHash        // hg hex hash -> git hash
+	zoneCache             map[string]*time.Location // "+0530" => location
 }
 
 // RLock grabs the corpus's read lock. Grabbing the read lock prevents

@@ -197,3 +197,48 @@ func TestResyncGitHubIssue_Gone(t *testing.T) {
 		t.Errorf("Exists before/after = %v/%v; want true/false (marked NotExist)", res.Before.Exists, res.After.Exists)
 	}
 }
+
+// TestResyncGitHubIssue_PRReviewComments verifies that resyncing a pull
+// request also refetches its review (line) comments.
+func TestResyncGitHubIssue_PRReviewComments(t *testing.T) {
+	gh := &fakeGitHub{
+		rest: map[string]string{
+			"/repos/tailscale/tailscale/issues/5": `{
+			  "id": 9001, "number": 5, "title": "a test PR", "state": "open",
+			  "body": "body text",
+			  "user": {"id": 1, "login": "alice"},
+			  "labels": [], "assignees": [],
+			  "pull_request": {"url": "https://api.github.com/repos/tailscale/tailscale/pulls/5"},
+			  "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-02T00:00:00Z"
+			}`,
+			"/repos/tailscale/tailscale/issues/5/comments":  `[]`,
+			"/repos/tailscale/tailscale/issues/5/events":    `[]`,
+			"/repos/tailscale/tailscale/issues/5/reactions": `[]`,
+			"/repos/tailscale/tailscale/pulls/5": `{
+			  "number": 5, "state": "open",
+			  "head": {"ref": "feature", "sha": "2222222222222222222222222222222222222222"},
+			  "base": {"ref": "main", "sha": "1111111111111111111111111111111111111111"}
+			}`,
+			"/repos/tailscale/tailscale/pulls/5/reviews": `[]`,
+			"/repos/tailscale/tailscale/pulls/5/comments": `[
+			  {"id": 300, "body": "nit", "user": {"id": 2, "login": "bob"},
+			   "created_at": "2026-01-03T00:00:00Z", "updated_at": "2026-01-03T00:00:00Z",
+			   "path": "foo.go", "line": 7, "side": "RIGHT", "subject_type": "line"}
+			]`,
+		},
+	}
+	c := newResyncTestCorpus(t, gh)
+	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
+
+	res, err := c.ResyncGitHubIssue(context.Background(), ts, "tailscale", "tailscale", 5, GitHubResyncParts{REST: true})
+	if err != nil {
+		t.Fatalf("ResyncGitHubIssue: %v; requests: %q", err, gh.requests)
+	}
+	if !res.After.Exists || !res.After.IsPullRequest {
+		t.Fatalf("After = %+v; want an existing PR; requests: %q", res.After, gh.requests)
+	}
+	if res.Before.ReviewComments != 0 || res.After.ReviewComments != 1 {
+		t.Errorf("ReviewComments before/after = %d/%d; want 0/1; requests: %q",
+			res.Before.ReviewComments, res.After.ReviewComments, gh.requests)
+	}
+}

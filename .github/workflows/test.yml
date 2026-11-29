@@ -8,29 +8,30 @@ on:
 permissions:
   contents: read
 
+# The jobs run in parallel. Most of their time goes to compiling, and they
+# share little compiled output (go generate builds buf, vet builds export
+# data, and go test -race builds everything with race instrumentation), so
+# each job gets its own cache. setup-go's built-in cache uses one key for
+# all jobs and whichever finishes first saves it, so it's disabled in favor
+# of actions/cache keyed by job name.
+
 jobs:
-  # generate checks that the checked-in generated code is up to date. It's
-  # a separate job because building buf is slow and nothing else needs it.
+  # generate checks that the checked-in generated code is up to date.
   generate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-
-      # setup-go's built-in cache uses one key for all jobs, and whichever
-      # job finishes first saves it. Use a separate cache for this job so
-      # it keeps the compiled buf and its dependencies.
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: false
-
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
-          key: go-generate-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
-          restore-keys: go-generate-${{ runner.os }}-
+          key: go-${{ github.job }}-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-${{ github.job }}-${{ runner.os }}-
 
       # buf (and protoc-gen-go) are run via "go run" at the versions pinned
       # in go.mod (see deps.go), so there's nothing extra to install.
@@ -46,14 +47,21 @@ jobs:
             exit 1
           fi
 
-  test:
+  vet:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-${{ github.job }}-${{ runner.os }}-
 
       - name: gofmt
         run: |
@@ -66,6 +74,22 @@ jobs:
 
       - name: go vet
         run: go vet ./...
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-${{ github.job }}-${{ runner.os }}-
 
       - name: go test
         run: go test -race ./...

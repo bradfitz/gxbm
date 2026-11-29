@@ -2500,11 +2500,12 @@ func (x *GerritMutation) GetDeletedRefs() []string {
 type GitRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ref is the git ref name, such as:
-	//    HEAD
-	//    refs/heads/master
-	//    refs/changes/00/14700/1
-	//    refs/changes/00/14700/meta
-	//    refs/meta/config
+	//
+	//	HEAD
+	//	refs/heads/master
+	//	refs/changes/00/14700/1
+	//	refs/changes/00/14700/meta
+	//	refs/meta/config
 	Ref string `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
 	// hash is the lowercase hex object hash.
 	// Typically 40 hex bytes (SHA-1) but may be longer for SHA-256 repos.
